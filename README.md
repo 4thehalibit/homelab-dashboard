@@ -39,16 +39,32 @@ Setup: in Kuma, Settings > Notifications > add **Telegram** (bot token from @Bot
 it active. Then install `tg-bot` and `tg-bot.service`, and `tg-action` on the nodes. Read `tg-action` before you
 install it. It can reboot hosts and redeploy containers, so you should know exactly what it allows.
 
-## Install (short version)
+## Install
 
-On a Debian container on your LAN (this was built on an LXC with nginx):
+On a small Debian/Ubuntu host or LXC on your LAN, as root:
 
-1. `apt install nginx python3`
-2. Copy `collect.py` and `index.html` to `/opt/lab/`, add `cron/lab-collect` to `/etc/cron.d/`.
-3. Create `/opt/homepage/homepage.env` (root-only) with read-only tokens. Names used: `HOMEPAGE_VAR_PVE1..4`, `HOMEPAGE_VAR_PBS1..2`, `HOMEPAGE_VAR_PIHOLE`.
+```
+git clone https://github.com/4thehalibit/homelab-dashboard && cd homelab-dashboard
+./install.sh
+```
+
+It installs nginx, python3 and Docker, copies the files into `/opt/lab`, `/opt/diun` and `/etc/nginx`, and creates
+**example** env files. It never overwrites an existing config. Then fill in:
+
+1. `/opt/homepage/homepage.env` (root-only): `HOMEPAGE_VAR_PVE1..4`, `HOMEPAGE_VAR_PBS1..2`, `HOMEPAGE_VAR_PIHOLE`.
    Use a Proxmox **PVEAuditor** token and a PBS **Audit** token, never admin.
-4. Copy `nginx/home.conf` to `/etc/nginx/sites-enabled/`, edit the backends, `nginx -t && systemctl reload nginx`.
-5. Point `home.home` and the other `*.home` names at the container (Pi-hole: Local DNS records).
+2. `collect.py` (service list and IPs) and `nginx/home.conf` (backends), then `nginx -t && systemctl reload nginx`.
+3. Point `home.home` and the other `*.home` names at the host (Pi-hole: Local DNS records).
+
+### Diun (Docker update watcher), optional
+
+Diun checks your Docker images daily. `check.sh` compares what Diun found with the versions you pinned in
+`/opt/diun/images.yml` and pushes the result to a Kuma push monitor. `flag.sh` mirrors that into a dot on the dashboard.
+
+1. In Kuma, create a **Push** monitor (e.g. "Docker updates") and add it to a status page.
+2. Edit `/opt/diun/diun.env` (see `diun/diun.env.example`): the push URL and the status page URL.
+3. List your images in `/opt/diun/images.yml`, pinned to the versions you run now.
+4. `TZ=Your/Zone /opt/diun/run.sh` starts Diun. After you upgrade an app, change its pin and the alert clears.
 
 ## Make it yours
 

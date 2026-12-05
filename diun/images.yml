@@ -1,4 +1,4 @@
-# Images to watch. Pin = the version you run. After you upgrade an app, change its pin here
+# Images to watch: one line per image you run, pinned to the version you run now.
 # and the alert clears on the next daily check. Not watched: postgres/valkey (floating tags), homepage (:latest).
 - {name: "louislam/uptime-kuma:2.5.12", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^\d+\.\d+\.\d+$']}
 - {name: "jc21/nginx-proxy-manager:2.17.1", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^\d+\.\d+\.\d+$']}
