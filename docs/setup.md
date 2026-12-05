@@ -127,8 +127,13 @@ name, IP, status, CPU and memory, and gets a tile on the dashboard and a `<guest
 LAN access is limited to the dashboard host's own subnet, detected at install time (`/etc/nginx/home-allow.conf`; add
 more `allow` lines there, for example Tailscale's `100.64.0.0/10`).
 
-The token user name in the collector is `homepage@pve!homepage`. If you picked different names in step 1, change them
-in `collect.py` and `topology/gen.py` (look for `homepage@`), or set `PVE_TOKEN_ID` for the map generator.
+If you named the Proxmox or PBS user or token something other than `homepage` / `homepage@pve!homepage` /
+`homepage@pbs!homepage`, add the full token ids to `/opt/homepage/homepage.env`:
+
+```
+PVE_TOKEN_ID=youruser@pve!yourtoken
+PBS_TOKEN_ID=youruser@pbs!yourtoken
+```
 
 Start Diun and run the first collection by hand:
 

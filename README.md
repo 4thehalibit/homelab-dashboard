@@ -98,6 +98,26 @@ Diun checks your Docker images daily. `check.sh` compares what Diun found with t
 - Access is restricted to the dashboard host's own subnet (`/etc/nginx/home-allow.conf`, written at install). Add Tailscale's `100.64.0.0/10` there if you use it. Keep it LAN-only. Do not expose this to the internet.
 - Proxmox and PBS use self-signed certs here, so `collect.py` skips TLS verification. Pin your CA if you care.
 
+## Known limitations
+
+Read these before you rely on it.
+
+- **Tested on:** Proxmox VE 9 (Debian 13) with standalone nodes, Proxmox Backup Server, Pi-hole v6 and Uptime Kuma 2.x.
+  A clean install with real read-only tokens works end to end. **Clustered Proxmox** is covered only by a unit test
+  (each node's guests are filtered by node); it has not been run on a real cluster.
+- **Python 3.9 or newer** on the dashboard host (compiled and self-tested on 3.9; run on 3.13).
+- **Guest IPs come from Proxmox's config.** Only guests with a **static IP** (LXC `net0`, VM cloud-init `ipconfig0`) get an IP,
+  a ping check and a `<name>.home` entry. DHCP guests still appear (running or stopped) but without an address or link.
+  The VM guest agent is not used.
+- **Services on a non-80 port** (Jellyfin `:8096`, Proxmox `:8006`, ...) need an entry in `/opt/lab/names.json`.
+- **Only the first PBS datastore** is shown per backup server. **Pi-hole v5** is not supported (v6 API only).
+- **No login on the dashboard.** Access is limited to the host's own subnet (nginx `allow`). Do not expose it to the internet.
+- **OS and Docker update tracking needs Uptime Kuma.** Without Kuma those tiles stay empty; the rest works.
+- **Telegram tap-to-update and the weekly container updater are the author's lab automation** (his container layout,
+  backup storage and paths). Read and adapt them first. Automatic updates are off by default. Nobody else has run them yet.
+- **The network map's edge section** (ISP, router, switch) is hand-edited SVG; it is not discovered.
+- IPv4 only. Debian/Ubuntu-based Proxmox hosts and containers only.
+
 ## Status
 
-Extracted from a private homelab repo. Works for the author; expect to edit hardcoded IPs, container IDs and Kuma monitor IDs.
+Extracted from a private homelab repo and run clean on a fresh container against a real 4-node Proxmox lab. Beta: it works for the author and the clean-install path is tested, but expect rough edges, and see the limitations above.
