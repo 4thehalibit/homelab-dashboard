@@ -11,6 +11,7 @@ Python 3 stdlib and bash only. Read-only against everything it monitors.
 | `collect.py` | Runs every minute (cron), writes `/opt/lab/data.json`: Proxmox nodes and guests, PBS backups, Pi-hole stats, Uptime Kuma status, HTTP and ping checks |
 | `index.html` | The page. Reads `data.json`, tells you when the data is stale |
 | `nginx/home.conf` | `*.home` short names mapped to your services, LAN-only |
+| `topology/` | The network map page: `gen.py` reads Proxmox every minute (systemd timer) into `data.json`; `topology.html` draws nodes, guests, traffic flows. Describe yours in `topology-meta.json` |
 | `diun/` | **Optional.** Daily Docker image update watcher (Diun) plus flags the dashboard shows |
 | `hostscripts/homelab-update` | **Optional.** Weekly container updates, reports to Kuma push monitors |
 | `hostscripts/apt-pending`, `cron/` | **Optional.** OS update counts per node, cron schedules |
@@ -39,6 +40,15 @@ Setup: in Kuma, Settings > Notifications > add **Telegram** (bot token from @Bot
 it active. Then install `tg-bot` and `tg-bot.service`, and `tg-action` on the nodes. Read `tg-action` before you
 install it. It can reboot hosts and redeploy containers, so you should know exactly what it allows.
 
+## The network map
+
+![network map](docs/network-map.jpg)
+
+Live from Proxmox (green dots = running). Set your nodes, guests and "how traffic moves" flows in
+`/opt/homepage/topology-meta.json` (start from `topology/topology-meta.example.json`). The edge/server-room
+boxes at the top are hand-placed SVG in `topology.html`: edit the `ISP/GATEWAY/LAN` line and the boxes to match your house.
+The amber "Internet-facing" box shows on the node running a guest named `proxy`; delete it if you have none.
+
 ## Install
 
 On a small Debian/Ubuntu host or LXC on your LAN, as root:
@@ -54,7 +64,8 @@ It installs nginx, python3 and Docker, copies the files into `/opt/lab`, `/opt/d
 1. `/opt/homepage/homepage.env` (root-only): `HOMEPAGE_VAR_PVE1..4`, `HOMEPAGE_VAR_PBS1..2`, `HOMEPAGE_VAR_PIHOLE`.
    Use a Proxmox **PVEAuditor** token and a PBS **Audit** token, never admin.
 2. `collect.py` (service list and IPs) and `nginx/home.conf` (backends), then `nginx -t && systemctl reload nginx`.
-3. Point `home.home` and the other `*.home` names at the host (Pi-hole: Local DNS records).
+3. Edit `/opt/homepage/topology-meta.json` and the `ISP/GATEWAY/LAN` line in `/opt/homepage/topology/index.html`.
+4. Point `home.home` and the other `*.home` names at the host (Pi-hole: Local DNS records).
 
 ### Diun (Docker update watcher), optional
 

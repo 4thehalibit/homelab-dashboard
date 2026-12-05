@@ -13,6 +13,14 @@ install -m 644 index.html /opt/lab/index.html
   printf '# read-only tokens, one per line\nHOMEPAGE_VAR_PVE1=user@pve!tokenid=SECRET\nHOMEPAGE_VAR_PIHOLE=app-password\n' > /opt/homepage/homepage.env; echo "EDIT /opt/homepage/homepage.env"; }
 install -m 644 cron/lab-collect /etc/cron.d/lab-collect
 
+# network map
+install -d /opt/homepage/topology
+install -m 755 topology/gen.py /opt/homepage/gen.py
+install -m 644 topology/topology.html /opt/homepage/topology/index.html
+[ -f /opt/homepage/topology-meta.json ] || { install -m 644 topology/topology-meta.example.json /opt/homepage/topology-meta.json; echo "EDIT /opt/homepage/topology-meta.json"; }
+install -m 644 topology/topology-gen.service topology/topology-gen.timer /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now topology-gen.timer
+
 # diun
 install -m 755 diun/check.sh diun/flag.sh diun/notify.sh diun/run.sh /opt/diun/
 [ -f /opt/diun/images.yml ] || install -m 644 diun/images.yml /opt/diun/images.yml
@@ -26,7 +34,8 @@ ln -sf /etc/nginx/sites-available/home.conf /etc/nginx/sites-enabled/home.conf
 cat <<'MSG'
 
 Installed. Next:
-  1. Edit /opt/homepage/homepage.env, /opt/diun/diun.env, /opt/diun/images.yml, nginx/home.conf (your IPs), collect.py (service list).
+  1. Edit /opt/homepage/homepage.env, /opt/diun/diun.env, /opt/diun/images.yml, nginx/home.conf (your IPs), collect.py (service list),
+     /opt/homepage/topology-meta.json (your nodes), and the ISP/GATEWAY/LAN lines in /opt/homepage/topology/index.html.
   2. Then: nginx -t && systemctl reload nginx
   3. Start Diun:  TZ=America/Chicago /opt/diun/run.sh
   4. Add DNS: home.home -> this host (Pi-hole > Local DNS).

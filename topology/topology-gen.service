@@ -1,0 +1,6 @@
+[Unit]
+Description=Refresh the network map data from Proxmox
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/homepage/gen.py

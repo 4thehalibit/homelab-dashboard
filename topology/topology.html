@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network map</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #121314; --panel: #1a1b1c; --text: #e4e5e6; --muted: #8b8f93; --line: #2a2c2e; --line-strong: #44474a; --link: #7ba6d9;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 48px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 14px; }
+  h1 { font-size: 24px; font-weight: 650; margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 0; }
+  h2 { font-size: 14px; font-weight: 650; margin: 24px 0 8px; }
+  a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+  .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button[aria-pressed="true"] { background: #2a2c2e; border-color: var(--muted); }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .map { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px; }
+  .map svg { width: 100%; height: auto; display: block; }
+  table { width: 100%; border-collapse: collapse; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; border-top: 0; }
+  td.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; background: #58a982; }
+  .dot.off { background: #d9786f; }
+  .flow { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }
+  .flow b { font-weight: 600; } .flow .n { color: var(--muted); }
+  .steps { margin-top: 2px; color: var(--text); }
+  .steps .s small { color: var(--muted); font-size: 12px; }
+  .steps .arrow { color: var(--muted); margin: 0 8px; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 18px; }
+  @media (max-width: 760px) { th:nth-child(5), td:nth-child(5) { display: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Network map</h1>
+      <p class="sub"><a href="/">&larr; Dashboard</a> &middot; <span id="stamp"></span></p>
+    </div>
+    <div class="tools">
+      <button id="mask" aria-pressed="false" title="Replace every IP address with x.x.x.x and hide which ports are forwarded, on this page and in saved images">Hide IPs and ports</button>
+      <button id="png" title="Download the map as a PNG picture (follows the IP setting)">Save as PNG</button>
+      <button id="svg" title="Download the map as an SVG file (follows the IP setting)">Save as SVG</button>
+    </div>
+  </header>
+
+  <div class="map" id="map"></div>
+
+  <h2>Systems</h2>
+  <table id="guests"><thead><tr><th>Name</th><th>Host</th><th>ID</th><th>Address</th><th>What it does</th></tr></thead><tbody></tbody></table>
+
+  <h2>How traffic moves</h2>
+  <div id="flows"></div>
+  <p class="note">Live from Proxmox every minute. Descriptions come from the notes file on the dashboard server.</p>
+</main>
+<script>
+const P = { bg: "#121314", panel: "#1a1b1c", line: "#44474a", text: "#e4e5e6", muted: "#8b8f93", ok: "#58a982", bad: "#d9786f", box: "#1f2021" };
+// Edit these to match your network:
+const ISP = "Your ISP", GATEWAY = "192.168.1.1", LAN = "192.168.1.0/24";
+const IPRE = /\b\d{1,3}(?:\.\d{1,3}){3}(?:\/\d{1,2})?\b/g;
+let masked = false, DATA = null, FW = null;
+try { masked = localStorage.getItem("mask-ips") === "1"; } catch (e) {}
+const m = t => masked ? String(t).replace(IPRE, "x.x.x.x").replace(/80 and 443/g, "web ports").replace(/(^|\s)\.\d{1,3}/g, "$1.x") : String(t);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const NS = "http://www.w3.org/2000/svg";
+const s = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; };
+
+function drawMap(d) {
+  const W = 1000, dy = 0, hw = 224, hg = 14, hostTop = 266, headH = 58, rowH = 22;
+  const maxG = Math.max(...d.nodes.map(n => n.guests.length));
+  const hostH = headH + 30 + maxG * rowH + 8 + (d.nodes.some(n => n.guests.some(g => g.name === "proxy")) ? 72 : 0), zoneB = hostTop + hostH + 14, H = zoneB + 36 + dy;
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Network map", "font-family": "system-ui, Segoe UI, sans-serif" });
+  svg.append(s("rect", { x: 0, y: 0, width: W, height: H, fill: P.bg }));
+  let tgt = svg;
+  const txt = (x, y, str, o = {}) => tgt.append(s("text", { x, y, fill: o.fill || P.muted, "font-size": o.size || 11, "text-anchor": o.anchor || "start", ...(o.weight ? { "font-weight": o.weight } : {}), ...(o.mono ? { "font-family": "ui-monospace, Consolas, monospace" } : {}) }, str));
+  const zone = (x, y, w, h, label) => { tgt.append(s("rect", { x, y, width: w, height: h, rx: 10, fill: "#16171a", stroke: "#2a2c2e" })); txt(x + 12, y + 16, label, { size: 11 }); };
+  const DASH = { wireless: "6 4", power: "2 3" };
+  const wire = (pts, kind) => tgt.append(s("polyline", { points: pts.map(p => p.join(",")).join(" "), fill: "none", stroke: P.line, "stroke-width": 1.6, ...(kind ? { "stroke-dasharray": DASH[kind] } : {}) }));
+  const box = (x, y, w, h, title, sub) => {
+    tgt.append(s("rect", { x, y, width: w, height: h, rx: 6, fill: P.box, stroke: P.line }));
+    txt(x + w / 2, y + (sub ? 20 : h / 2 + 5), title, { fill: P.text, size: 12.5, anchor: "middle", weight: 600 });
+    if (sub) txt(x + w / 2, y + 37, m(sub), { size: 10.5, anchor: "middle" });
+  };
+
+  // Network edge + server room. This block is hand-placed SVG: edit the boxes to match your house.
+  zone(14, 20, 972, 100, "Network edge");
+  wire([[170, 70], [230, 70]]); wire([[360, 70], [420, 70]]);
+  box(40, 44, 130, 52, "Internet", ISP);
+  box(230, 44, 130, 52, "Modem / ONT", "");
+  box(420, 44, 130, 52, "Router", GATEWAY);
+  zone(14, 140, 972, zoneB - 140, "Server room");
+  wire([[485, 96], [485, 164]]);
+  box(420, 164, 130, 46, "Switch", "your model here");
+  const cx = i => 30 + i * (hw + hg) + hw / 2;
+  wire([[485, 210], [485, 246]]); wire([[Math.min(cx(0), 485), 246], [Math.max(cx(d.nodes.length - 1), 485), 246]]);
+  d.nodes.forEach((n, i) => wire([[cx(i), 246], [cx(i), hostTop]]));
+
+  d.nodes.forEach((n, i) => {
+    const x = 30 + i * (hw + hg);
+    if (n.port) txt(cx(i) + 6, 259, "port " + n.port, { size: 10 });
+    tgt.append(s("rect", { x, y: hostTop, width: hw, height: hostH, rx: 8, fill: P.panel, stroke: P.line }));
+    tgt.append(s("circle", { cx: x + 14, cy: hostTop + 18, r: 4, fill: n.up ? P.ok : P.bad }));
+    txt(x + 26, hostTop + 22, n.name, { fill: P.text, size: 14, weight: 650 });
+    txt(x + hw - 12, hostTop + 22, m(n.ip), { anchor: "end", mono: true });
+    txt(x + 12, hostTop + 40, n.machine, { size: 10.5 });
+    txt(x + 12, hostTop + 54, n.storage, { size: 10.5 });
+    tgt.append(s("line", { x1: x + 10, y1: hostTop + headH + 6, x2: x + hw - 10, y2: hostTop + headH + 6, stroke: P.line }));
+    n.guests.forEach((g, j) => {
+      const y = hostTop + headH + 22 + j * rowH;
+      tgt.append(s("circle", { cx: x + 16, cy: y - 4, r: 3.5, fill: g.status === "running" ? P.ok : P.muted }));
+      txt(x + 28, y, g.name, { fill: P.text, size: 12 });
+      txt(x + hw - 12, y, m(g.ip || ""), { anchor: "end", mono: true });
+    });
+    if (n.guests.some(g => g.name === "proxy")) {  // node that runs your internet-facing reverse proxy; delete this block if none
+      const cy = hostTop + headH + 22 + n.guests.length * rowH + 4, pf = FW && FW.proxy;
+      tgt.append(s("rect", { x: x + 10, y: cy, width: hw - 20, height: 64, rx: 6, fill: "#1d1a12", stroke: "#a47c25" }));
+      txt(x + 20, cy + 18, "Internet-facing", { fill: "#c9a55c", size: 11.5, weight: 650 });
+      txt(x + 20, cy + 34, masked ? "proxy: web traffic forwarded" : "proxy: ports 80 and 443 forwarded", { size: 10.5 });
+      txt(x + 20, cy + 48, "from the router", { size: 10.5 });
+      const ok = pf && pf.enabled && pf.rules > 0;
+      txt(x + 20, cy + 61 - 1, pf ? "Firewall " + (ok ? "on, " + pf.rules + " rules" : "NOT ACTIVE") : "Firewall status unavailable", { fill: pf ? (ok ? P.ok : P.bad) : P.muted, size: 10.5, weight: 600 });
+    }
+  });
+
+  const ly = zoneB + 24, ln = (x, kind) => tgt.append(s("line", { x1: x, y1: ly - 4, x2: x + 30, y2: ly - 4, stroke: P.line, "stroke-width": 1.6, ...(kind ? { "stroke-dasharray": DASH[kind] } : {}) }));
+  ln(14); txt(52, ly, "Ethernet");
+  txt(986, ly, "One flat network: " + m(LAN), { anchor: "end" });
+  return svg;
+}
+
+function render() {
+  const d = DATA;
+  document.getElementById("stamp").textContent = "Updated " + new Date(d.updated * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const mp = document.getElementById("map"); mp.replaceChildren(drawMap(d));
+  const tb = document.querySelector("#guests tbody"); tb.replaceChildren();
+  d.nodes.forEach(n => n.guests.forEach(g => {
+    const tr = el("tr"), nm = el("td"), dot = el("span", "dot" + (g.status === "running" ? "" : " off"));
+    nm.append(dot); if (g.url) { const a = el("a", null, g.name); a.href = g.url; nm.append(a); } else nm.append(document.createTextNode(g.name));
+    tr.append(nm, el("td", null, n.name), el("td", "mono", (g.type === "qemu" ? "VM " : "CT ") + g.id), el("td", "mono", m(g.ip || "")), el("td", null, m(g.role || "")));
+    tb.append(tr);
+  }));
+  const fl = document.getElementById("flows"); fl.replaceChildren();
+  d.flows.forEach(f => {
+    const box = el("div", "flow"), head = el("div"); head.append(el("b", null, f.title), el("span", "n", f.note ? " · " + f.note : ""));
+    const st = el("div", "steps");
+    f.steps.forEach((x, i) => { if (i) st.append(el("span", "arrow", "→")); const sp = el("span", "s", m(x.label)); if (x.sub) { sp.append(document.createTextNode(" ")); sp.append(el("small", null, "(" + m(x.sub) + ")")); } st.append(sp); });
+    box.append(head, st); fl.append(box);
+  });
+}
+
+const maskBtn = document.getElementById("mask");
+const sync = () => { maskBtn.setAttribute("aria-pressed", masked); maskBtn.textContent = masked ? "Show IPs and ports" : "Hide IPs and ports"; };
+maskBtn.onclick = () => { masked = !masked; try { localStorage.setItem("mask-ips", masked ? "1" : "0"); } catch (e) {} sync(); if (DATA) render(); };
+const save = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+const mapSvgSource = () => { const c = document.querySelector("#map svg").cloneNode(true), vb = c.viewBox.baseVal; c.setAttribute("width", vb.width); c.setAttribute("height", vb.height); return new XMLSerializer().serializeToString(c); };
+const fname = ext => "network-map" + (masked ? "-masked" : "") + "." + ext;
+async function makeMapPNG() {
+  const src = mapSvgSource(), img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src); await img.decode();
+  const vb = document.querySelector("#map svg").viewBox.baseVal, c = document.createElement("canvas"); c.width = vb.width * 2; c.height = vb.height * 2;
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+document.getElementById("png").onclick = async () => { try { save(await makeMapPNG(), fname("png")); } catch (e) { save(new Blob([mapSvgSource()], { type: "image/svg+xml" }), fname("svg")); } };
+document.getElementById("svg").onclick = () => save(new Blob(['<?xml version="1.0" encoding="UTF-8"?>' + String.fromCharCode(10) + mapSvgSource()], { type: "image/svg+xml" }), fname("svg"));
+sync();
+const getJson = u => fetch(u, { cache: "no-store" }).then(r => r.json());
+const load = () => Promise.all([getJson("/topology/data.json"), getJson("/lab/data.json").catch(() => null)])
+  .then(([d, lab]) => { DATA = d; FW = lab && lab.firewall ? lab.firewall : null; render(); })
+  .catch(() => { document.getElementById("stamp").textContent = "Could not load data"; });
+load(); setInterval(load, 60000);
+</script>
+</body>
+</html>
