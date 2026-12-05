@@ -38,7 +38,7 @@ cat <<'MSG'
 Installed. Next:
   1. Edit /opt/homepage/homepage.env, /opt/diun/diun.env, /opt/diun/images.yml, /opt/lab/config.json (nodes, services, Kuma, Pi-holes), nginx/home.conf (your IPs),
      /opt/homepage/topology-meta.json (your nodes), and the ISP/GATEWAY/LAN lines in /opt/homepage/topology/index.html.
-  2. Then: nginx -t && systemctl reload nginx
+  2. Then: nginx -t && systemctl reload nginx   (open http://THIS-HOST-IP/ to see the dashboard)
   3. Start Diun:  TZ=America/Chicago /opt/diun/run.sh
   4. Add DNS: home.home -> this host (Pi-hole > Local DNS).
 MSG

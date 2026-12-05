@@ -40,6 +40,14 @@ Setup: in Kuma, Settings > Notifications > add **Telegram** (bot token from @Bot
 it active. Then install `tg-bot` and `tg-bot.service`, and `tg-action` on the nodes. Read `tg-action` before you
 install it. It can reboot hosts and redeploy containers, so you should know exactly what it allows.
 
+## What it looks like
+
+Sample data on a clean install (screenshot taken on a fresh LXC; numbers are made up):
+
+![dashboard](docs/dashboard.jpg)
+
+Right after `install.sh`, before you add your own IPs and tokens, everything shows as unreachable (`docs/fresh-install.jpg`). That is expected: the example config points at addresses that don't exist.
+
 ## The network map
 
 ![network map](docs/network-map.jpg)
