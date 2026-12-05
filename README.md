@@ -36,15 +36,19 @@ stored in this repo or copied anywhere**:
   It acts through `hostscripts/tg-action`, installed on each node as the **forced command** of a dedicated SSH key,
   so that key can run nothing else. It replies only to your chat id.
 
-Setup: in Kuma, Settings > Notifications > add **Telegram** (bot token from @BotFather, your chat id) and leave
-it active. Then install `tg-bot` and `tg-bot.service`, and `tg-action` on the nodes. Read `tg-action` before you
-install it. It can reboot hosts and redeploy containers, so you should know exactly what it allows.
+**Step-by-step setup (bot, chat id, Kuma, SSH key, safety notes): [docs/telegram.md](docs/telegram.md).**
+Start with the read-only commands. The tap-to-update actions and automatic updates are the author's own lab
+automation and need adapting; automatic updates are **off by default**.
 
 ## What it looks like
 
 Sample data on a clean install (screenshot taken on a fresh LXC; numbers are made up):
 
 ![dashboard](docs/dashboard.jpg)
+
+Docker apps with updates (from Diun) get an amber badge on their tile and a line in the attention list:
+
+![diun update badges](docs/diun-updates.jpg)
 
 Right after `install.sh`, before you add your own IPs and tokens, everything shows as unreachable (`docs/fresh-install.jpg`). That is expected: the example config points at addresses that don't exist.
 

@@ -6,7 +6,7 @@
   so no secret is stored or copied anywhere else.
 - Only the owner's chat (the chat ID saved in Kuma) is answered. Everything else is ignored.
 - Only outbound connections (Telegram long polling). Nothing listens on the network.
-- Data comes from the dashboard collector: http://192.168.7.55/lab/data.json
+- Data comes from the dashboard collector (TG_DASH, default http://192.168.7.55/lab/data.json)
 - Actions (Docker app update, host apt upgrade, host reboot) each sit behind a Yes/Cancel button and run
   over SSH with a key that can ONLY run /usr/local/sbin/tg-action on the PVE nodes (forced command,
   fixed action list, see that script). No free-form shell is ever built from chat text.
@@ -14,8 +14,9 @@
 import datetime, json, os, re, sqlite3, subprocess, sys, threading, time, urllib.parse, urllib.request
 from zoneinfo import ZoneInfo
 
-KUMA_DB = "file:/var/lib/docker/volumes/kuma_kuma-data/_data/kuma.db?mode=ro"
-DASH = "http://192.168.7.55/lab/data.json"
+# Settings come from the environment (see tg-bot.service); the defaults are the author's lab.
+KUMA_DB = "file:" + os.environ.get("TG_KUMA_DB", "/var/lib/docker/volumes/kuma_kuma-data/_data/kuma.db") + "?mode=ro"
+DASH = os.environ.get("TG_DASH", "http://192.168.7.55/lab/data.json")
 ANNOUNCE_FILE = "/run/tg-bot/announced"
 
 
@@ -105,7 +106,7 @@ KEYBOARD = {"inline_keyboard": [[{"text": v[0], "callback_data": k} for k, v in 
 
 
 # ---------- actions (confirm first, then fixed commands over restricted SSH) ----------
-HOSTS = {"pve1": "192.168.7.11", "pve2": "192.168.7.12", "pve3": "192.168.7.13", "pve4": "192.168.7.14"}
+HOSTS = json.loads(os.environ.get("TG_HOSTS", '{"pve1": "192.168.7.11", "pve2": "192.168.7.12", "pve3": "192.168.7.13", "pve4": "192.168.7.14"}'))  # node name -> IP
 APPS = {"kuma": "Uptime Kuma", "npm": "Proxy Manager", "mealie": "Mealie", "bookstack": "BookStack", "netbox": "NetBox", "diun": "Diun"}
 APP_HOST = {"kuma": "pve1", "npm": "pve3", "mealie": "pve4", "bookstack": "pve4", "netbox": "pve4", "diun": "pve4"}
 UKEY = {"kuma": "uptime-kuma", "npm": "nginx-proxy-manager", "mealie": "mealie", "bookstack": "bookstack", "netbox": "netbox", "diun": "diun"}  # key in Diun/dashboard data
@@ -127,12 +128,13 @@ def pending_apps(d):
 # Docker apps: patch/minor only (same major), each with the usual backup + health check + rollback.
 # Hosts: apt dist-upgrade one at a time, NEVER an automatic reboot (the summary offers reboot buttons).
 # One summary message, only if something happened. Pause with the /auto screen (file below).
-CENTRAL = ZoneInfo("America/Chicago")
+CENTRAL = ZoneInfo(os.environ.get("TG_TZ", "America/Chicago"))  # time zone for the schedule and message times
 STATE_DIR = "/var/lib/tg-bot"
 PAUSE_FILE = STATE_DIR + "/auto-paused"
 REBOOT_FILE = STATE_DIR + "/rebooting"      # "host epoch": a reboot we are waiting on (survives a bot restart, e.g. pve1)
 LAST_FILE = STATE_DIR + "/auto-last"          # holds the date (YYYY-MM-DD) of the last scheduled run
 AUTO_WEEKDAY, AUTO_HOUR, AUTO_MIN = 6, 7, 15  # Monday=0 ... Sunday=6
+AUTO_ON = os.environ.get("TG_AUTO", "0") == "1"  # automatic Sunday updates: OFF unless TG_AUTO=1
 
 
 def major(tag):
@@ -451,7 +453,7 @@ class Bot:
             time.sleep(30)
             try:
                 n = datetime.datetime.now(CENTRAL)
-                if n.weekday() == AUTO_WEEKDAY and (n.hour, n.minute) >= (AUTO_HOUR, AUTO_MIN) and n.hour < AUTO_HOUR + 3:
+                if AUTO_ON and n.weekday() == AUTO_WEEKDAY and (n.hour, n.minute) >= (AUTO_HOUR, AUTO_MIN) and n.hour < AUTO_HOUR + 3:
                     today = n.strftime("%Y-%m-%d")
                     last = open(LAST_FILE).read().strip() if os.path.exists(LAST_FILE) else ""
                     if last != today:

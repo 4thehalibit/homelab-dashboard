@@ -4,6 +4,12 @@ After=network-online.target
 Wants=network-online.target
 
 [Service]
+# Set these for your lab (the defaults are the author's):
+#Environment=TG_DASH=http://YOUR-DASHBOARD-IP/lab/data.json
+#Environment=TG_TZ=America/New_York
+#Environment=TG_AUTO=1   # automatic Sunday updates (off by default; read docs/telegram.md first)
+#Environment=TG_KUMA_DB=/path/to/kuma.db
+#Environment='TG_HOSTS={"pve1": "192.168.1.11", "pve2": "192.168.1.12"}'
 ExecStart=/usr/bin/python3 -u /usr/local/sbin/tg-bot
 Restart=always
 RestartSec=30
