@@ -160,7 +160,7 @@ def pihole(label, ip):
 
 # ---------- Services ----------
 # (group, name, note, link, check url or None, node, vmid, update key, on_demand)
-SERVICES = [tuple(x) for x in CFG["services"]]
+SERVICES = [tuple(x) for x in CFG.get("services", [])]
 
 
 def pinned_versions():

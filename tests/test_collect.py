@@ -4,7 +4,7 @@ import importlib.util, json, os, sys, tempfile
 
 d = tempfile.mkdtemp()
 open(f"{d}/env", "w").write("HOMEPAGE_VAR_PVE1=secret1\nPVE_TOKEN_ID=mytoken@pve!dash\n")
-json.dump({"nodes": {"pve1": "10.0.0.1", "pve2": "10.0.0.2"}, "services": []}, open(f"{d}/cfg.json", "w"))
+json.dump({"nodes": {"pve1": "10.0.0.1", "pve2": "10.0.0.2"}}, open(f"{d}/cfg.json", "w"))
 os.environ.update(LAB_ENV=f"{d}/env", LAB_CONFIG=f"{d}/cfg.json", LAB_OUT=f"{d}/out.json")
 
 spec = importlib.util.spec_from_file_location("collect", os.path.join(os.path.dirname(__file__), "..", "collect.py"))
