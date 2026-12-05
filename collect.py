@@ -52,6 +52,17 @@ def kver(s):
     return tuple(int(x) for x in m.group(1).split(".")) + (int(m.group(2)),) if m else ()
 
 
+def guest_ip(base, node_name, g, hdr):
+    """Static IP of a guest from its Proxmox config (LXC net0, VM ipconfig0). None for DHCP or unknown."""
+    kind = g.get("type", "lxc")
+    try:
+        cfg = jdata(f"{base}/nodes/{node_name}/{kind}/{g['vmid']}/config", hdr)
+        m = re.search(r"ip=(\d+\.\d+\.\d+\.\d+)", cfg.get("net0", "") if kind == "lxc" else cfg.get("ipconfig0", ""))
+        return m.group(1) if m else None
+    except Exception:
+        return None
+
+
 def node(name):
     ip = NODES[name]
     hdr = {"Authorization": f"PVEAPIToken=homepage@pve!homepage={E.get('HOMEPAGE_VAR_' + name.upper(), '')}"}
@@ -67,7 +78,7 @@ def node(name):
         return h
     try:
         for g in jdata(f"{base}/cluster/resources?type=vm", hdr):
-            h["guests"].append({"vmid": g["vmid"], "name": g["name"], "status": g["status"], "cpu": round(g.get("cpu", 0) * 100, 1),
+            h["guests"].append({"vmid": g["vmid"], "name": g.get("name", str(g["vmid"])), "type": g.get("type", "lxc"), "ip": guest_ip(base, name, g, hdr), "status": g["status"], "cpu": round(g.get("cpu", 0) * 100, 1),
                                 "mem": g.get("mem", 0), "maxmem": g.get("maxmem", 0), "uptime": g.get("uptime", 0)})
     except Exception:
         pass
@@ -221,6 +232,21 @@ def main():
         if ukey == "nginx-proxy-manager" and pf is not None:
             item["fw"] = {"ok": fw_ok, "text": ("Firewall on, %d rules" % pf["rules"]) if fw_ok else "Firewall is not active"}
         groups.setdefault(group, []).append(item)
+
+    # ---- every Proxmox guest without a configured tile gets one automatically ----
+    if CFG.get("autodiscover", True):
+        known = {(x[5], x[6]) for x in SERVICES}
+        skip = {str(x) for x in CFG.get("ignore", [])}
+        extra = [(h["name"], g) for h in hosts for g in h["guests"]
+                 if (h["name"], g["vmid"]) not in known and g["name"] not in skip and str(g["vmid"]) not in skip]
+        with cf.ThreadPoolExecutor(16) as ex:
+            oks = list(ex.map(lambda ng: check("ping:" + ng[1]["ip"]) if ng[1].get("ip") else None, extra))
+        for (nd, g), ok in zip(extra, oks):
+            status = "idle" if g["status"] != "running" else ("up" if ok in (True, None) else "down")
+            item = {"name": g["name"], "note": f"{g['type']} {g['vmid']} on {nd}", "url": f"http://{g['ip']}/" if g.get("ip") else "", "status": status}
+            if g["status"] == "running":
+                item["guest"] = {"cpu": g["cpu"], "mem": g["mem"], "maxmem": g["maxmem"], "uptime": g["uptime"]}
+            groups.setdefault(CFG.get("autodiscover_group", "Other guests"), []).append(item)
 
     # ---- attention list ----
     att = []

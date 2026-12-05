@@ -1,1 +1,2 @@
 * * * * * root /usr/bin/python3 /opt/lab/collect.py
+*/5 * * * * root /usr/bin/python3 /opt/lab/gen-names.py

@@ -1,13 +1,70 @@
 {
-  "nodes": {"pve1": "192.168.1.11", "pve2": "192.168.1.12"},
-  "proxy": {"node": "pve1", "vmid": 1031},
-  "storage_labels": {"local-lvm": "Container and VM disks"},
-  "pbs": [{"name": "Backup server", "ip": "192.168.1.41", "env": "HOMEPAGE_VAR_PBS1"}],
-  "pihole": [{"name": "Pi-hole 1", "ip": "192.168.1.21"}],
-  "kuma": {"url": "http://192.168.1.52", "os_monitor_ids": [33, 34]},
+  "nodes": {
+    "pve1": "192.168.1.11",
+    "pve2": "192.168.1.12"
+  },
+  "autodiscover": true,
+  "ignore": [],
+  "proxy": {
+    "node": "pve1",
+    "vmid": 1031
+  },
+  "storage_labels": {
+    "local-lvm": "Container and VM disks"
+  },
+  "pbs": [
+    {
+      "name": "Backup server",
+      "ip": "192.168.1.41",
+      "env": "HOMEPAGE_VAR_PBS1"
+    }
+  ],
+  "pihole": [
+    {
+      "name": "Pi-hole 1",
+      "ip": "192.168.1.21"
+    }
+  ],
+  "kuma": {
+    "url": "http://192.168.1.52",
+    "os_monitor_ids": [
+      33,
+      34
+    ]
+  },
   "services": [
-    ["Apps", "Jellyfin", "Movies and TV", "http://jellyfin.home/", "http://192.168.1.54:8096/health", "pve2", 1054, null, false],
-    ["Infrastructure", "Uptime Kuma", "Checks everything, sends alerts", "http://kuma.home/", "http://192.168.1.52/", "pve1", 1052, "uptime-kuma", false],
-    ["Infrastructure", "Tailscale", "Subnet router", "", "ping:192.168.1.32", "pve1", 1032, null, false]
+    [
+      "Apps",
+      "Jellyfin",
+      "Movies and TV",
+      "http://jellyfin.home/",
+      "http://192.168.1.54:8096/health",
+      "pve2",
+      1054,
+      null,
+      false
+    ],
+    [
+      "Infrastructure",
+      "Uptime Kuma",
+      "Checks everything, sends alerts",
+      "http://kuma.home/",
+      "http://192.168.1.52/",
+      "pve1",
+      1052,
+      "uptime-kuma",
+      false
+    ],
+    [
+      "Infrastructure",
+      "Tailscale",
+      "Subnet router",
+      "",
+      "ping:192.168.1.32",
+      "pve1",
+      1032,
+      null,
+      false
+    ]
   ]
 }
