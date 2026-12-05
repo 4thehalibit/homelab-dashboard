@@ -58,15 +58,47 @@ Pi-hole admin > Settings > Web interface / API > **Configure app password**. Cop
 Kuma is what tracks "OS updates pending" and "Docker updates available". If you skip Kuma, those two features stay empty;
 everything else still works. Remove the `kuma` block from `config.json`.
 
-1. **Create push monitors.** Add monitor > type **Push**. Make one per Proxmox node (name them `OS updates pve1`, ...) and
-   one for Docker (`Docker updates`). Set **Heartbeat interval** to `90000` seconds (25 hours), because the jobs run daily.
-   Kuma shows each monitor's **push URL** (`http://KUMA_IP/api/push/<token>?...`). Copy the part before the `?`.
-2. **Create a status page** with the slug **`updates`** (Status Pages > New). Add all of those push monitors to it. The
-   dashboard reads this page, and only monitors listed on it are visible to it.
-3. **Find each monitor's ID**: open the monitor; the URL ends in `/dashboard/<id>`. You need the IDs of the per-node
-   OS monitors, in the same order as your `nodes` in `config.json`.
+(The screenshots below are from a throwaway Kuma 2.5.12 install made to test these steps.)
 
-A push monitor with status **down** means "updates are pending". That is intentional: it makes the tile and the alerts light up.
+### 2a. Create the push monitors
+
+Add New Monitor, set **Monitor Type** to **Push**, give it a **Friendly Name**, and set **Heartbeat Interval** to
+`90000` seconds (25 hours), because the update jobs run once a day. Kuma shows the monitor's **Push URL**. Make one
+monitor per Proxmox node (`OS updates pve1`, `OS updates pve2`, ...) and one for Docker (`Docker updates`).
+
+![Add a push monitor](kuma-1-push-monitor.jpg)
+
+After saving, the monitor's page shows its **ID** next to the name (`#3` here) and its full push URL. Copy the push URL
+**without** the `?status=up&msg=OK&ping=` part into `/etc/default/apt-pending` on that node (step 5), or `DOCKER_PUSH`
+in `/opt/diun/diun.env` for the Docker monitor.
+
+![A saved monitor: its ID and push URL](kuma-2-monitor-id.jpg)
+
+### 2b. Create the status page
+
+Status Pages > New. Name it anything, but the **slug must be `updates`**. The dashboard reads
+`/api/status-page/heartbeat/updates`.
+
+![New status page with slug updates](kuma-3-status-page.jpg)
+
+In the editor, use **Add a monitor** to add every push monitor you just made, then **Save**. Only monitors on this
+page are visible to the dashboard.
+
+![Status page editor with the three monitors added](kuma-4-status-page-monitors.jpg)
+
+### 2c. Tell the dashboard the monitor IDs
+
+Each monitor's ID is the number shown on its page (`#1`, `#2`, ...) and in its URL (`/dashboard/1`). You can confirm
+what the dashboard will see with:
+
+```bash
+curl -s http://KUMA_IP/api/status-page/heartbeat/updates | python3 -c "import sys,json;print(sorted(json.load(sys.stdin)['heartbeatList']))"
+```
+
+In the example above the monitors were created in the order pve1, Docker, pve2, so their IDs are 1, 2 and 3, and
+`config.json` gets `"os_monitor_ids": [1, 3]` (the OS monitors, **in the same order as your `nodes`**).
+
+A push monitor with status **down** means "updates are pending". That is intentional: it makes the tile and alerts light up.
 
 ## 3. Install the dashboard host
 
@@ -79,15 +111,21 @@ git clone https://github.com/4thehalibit/homelab-dashboard && cd homelab-dashboa
 
 ## 4. Fill in the config
 
+You do **not** have to list your servers. Every Proxmox guest (containers and VMs) is found automatically, with its
+name, IP, status, CPU and memory, and gets a tile on the dashboard and a `<guest-name>.home` name. What you configure:
+
 | File | What to put in it |
 |---|---|
 | `/opt/homepage/homepage.env` (root-only) | One line per secret, **no spaces or quotes needed**:<br>`HOMEPAGE_VAR_PVE1=<pve1 token secret>`<br>`HOMEPAGE_VAR_PVE2=...` (variable name = `HOMEPAGE_VAR_` + node name in capitals)<br>`HOMEPAGE_VAR_PBS1=<pbs token secret>`<br>`HOMEPAGE_VAR_PIHOLE=<pihole app password>` |
-| `/opt/lab/config.json` | Your nodes (name to IP), PBS and Pi-hole entries, the Kuma URL and `os_monitor_ids`, the proxy guest, and the list of services (see `config.example.json`) |
-| `/opt/homepage/topology-meta.json` | Nodes, guests, descriptions and traffic flows for the network map |
+| `/opt/lab/config.json` | **Required:** your Proxmox nodes (name to IP). **Optional:** `pbs` and `pihole` entries, the Kuma URL and `os_monitor_ids`, the `proxy` guest, `services` (to give a tile a nicer name, description, link or health URL; guests listed here are not repeated in the automatic group), and `ignore` (guest names or ids to hide). See `config.example.json` |
+| `/opt/lab/names.json` | Only for services that are not on port 80 or not plain http. Example: `{"jellyfin": "http://192.168.1.54:8096", "pbs": "https://192.168.1.41:8007"}` |
+| `/opt/homepage/topology-meta.json` | Notes for the network map: your nodes (machine, storage, switch port), a description per guest, and the traffic flows |
 | `/opt/homepage/topology/index.html` | The `ISP`, `GATEWAY`, `LAN` line and the edge/switch boxes, to match your house |
-| `/etc/nginx/sites-available/home.conf` | Your service backends (`kuma.home  http://...`). Then `nginx -t && systemctl reload nginx` |
 | `/opt/diun/diun.env` | `DOCKER_PUSH` = the Docker push URL from step 2, `KUMA_STATUS_URL` = `http://KUMA_IP/api/status-page/heartbeat/updates` |
 | `/opt/diun/images.yml` | One line per Docker image you run, pinned to the version you run now |
+
+LAN access is limited to the dashboard host's own subnet, detected at install time (`/etc/nginx/home-allow.conf`; add
+more `allow` lines there, for example Tailscale's `100.64.0.0/10`).
 
 The token user name in the collector is `homepage@pve!homepage`. If you picked different names in step 1, change them
 in `collect.py` and `topology/gen.py` (look for `homepage@`), or set `PVE_TOKEN_ID` for the map generator.
@@ -121,11 +159,17 @@ The weekly updater upgrades the packages inside the containers you list, nothing
 
 ## 6. DNS names (Pi-hole)
 
-All the `*.home` names point at the **dashboard host**, and nginx forwards each to the right service.
-In Pi-hole: Settings > **Local DNS Records**. Add one record per name, all with the dashboard host's IP:
+Every guest is reachable as `<guest-name>.home`, plus `home.home` for the dashboard and `<node>.home` for each Proxmox
+node. All of them point at the **dashboard host**, and nginx forwards each name to the right place (the list is
+regenerated every 5 minutes from what Proxmox reports).
 
-`home.home`, `kuma.home`, `pve1.home`, ... (one for every name in `nginx/home.conf`)
+Print the names to add:
 
+```bash
+python3 /opt/lab/gen-names.py --dns
+```
+
+In Pi-hole: Settings > **Local DNS Records**. Add one record per name, each with the dashboard host's IP.
 Other DNS servers work the same way. You can also skip names entirely and open `http://<dashboard-ip>/`.
 
 ## 7. Check that it works

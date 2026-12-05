@@ -77,9 +77,9 @@ It installs nginx, python3 and Docker, copies the files into `/opt/lab`, `/opt/d
 
 1. `/opt/homepage/homepage.env` (root-only): `HOMEPAGE_VAR_PVE1..4`, `HOMEPAGE_VAR_PBS1..2`, `HOMEPAGE_VAR_PIHOLE`.
    Use a Proxmox **PVEAuditor** token and a PBS **Audit** token, never admin.
-2. `/opt/lab/config.json` (your nodes, services, Kuma, Pi-holes; start from `config.example.json`) and `nginx/home.conf` (backends), then `nginx -t && systemctl reload nginx`.
+2. `/opt/lab/config.json`: just your Proxmox nodes (name to IP). Every guest on them is **discovered automatically** (tile, IP, status, and a `<guest-name>.home` name); Kuma, PBS and Pi-hole entries are optional. Start from `config.example.json`. Services on a non-80 port go in `/opt/lab/names.json`.
 3. Edit `/opt/homepage/topology-meta.json` and the `ISP/GATEWAY/LAN` line in `/opt/homepage/topology/index.html`.
-4. Point `home.home` and the other `*.home` names at the host (Pi-hole: Local DNS records).
+4. Point `home.home` and the other `*.home` names at the host (Pi-hole: Local DNS records). `python3 /opt/lab/gen-names.py --dns` prints the list.
 
 ### Diun (Docker update watcher), optional
 
@@ -93,9 +93,9 @@ Diun checks your Docker images daily. `check.sh` compares what Diun found with t
 
 ## Make it yours
 
-- IPs in the examples use `192.168.7.x` and the LAN range `192.168.4.0/22`. Replace them (`grep -rn 192.168 .`).
-- `config.json` holds the service list (name, URL, node, container id), nodes, backup servers, Pi-holes and Kuma. Edit it.
-- The `allow` line in `nginx/home.conf` restricts access to your LAN (and Tailscale's `100.64.0.0/10`). Keep it LAN-only. Do not expose this to the internet.
+- Example IPs in the docs and `config.example.json` are placeholders. Your nodes' IPs are the only addresses you must enter; guests are found for you.
+- `config.json` can also rename or describe a tile (`services`), hide guests (`ignore`), and list PBS, Pi-hole and Kuma.
+- Access is restricted to the dashboard host's own subnet (`/etc/nginx/home-allow.conf`, written at install). Add Tailscale's `100.64.0.0/10` there if you use it. Keep it LAN-only. Do not expose this to the internet.
 - Proxmox and PBS use self-signed certs here, so `collect.py` skips TLS verification. Pin your CA if you care.
 
 ## Status

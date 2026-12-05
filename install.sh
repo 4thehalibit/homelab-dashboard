@@ -33,7 +33,7 @@ install -m 644 nginx/home.conf /etc/nginx/sites-available/home.conf
 install -m 644 nginx/home-proxy.inc /etc/nginx/home-proxy.inc
 install -m 755 nginx/gen-names.py /opt/lab/gen-names.py
 [ -f /opt/lab/names.json ] || echo '{}' > /opt/lab/names.json
-[ -f /etc/nginx/home-allow.conf ] || python3 -c 'import ipaddress,subprocess;[print("allow %s;" % ipaddress.ip_interface(t).network) for t in subprocess.run(["ip","-o","-4","addr","show","scope","global"],capture_output=True,text=True).stdout.split() if "/" in t and t[0].isdigit()]' > /etc/nginx/home-allow.conf
+[ -f /etc/nginx/home-allow.conf ] || python3 -c 'import ipaddress,subprocess;[print("allow %s;" % ipaddress.ip_interface(l[3]).network) for l in (x.split() for x in subprocess.run(["ip","-o","-4","addr","show","scope","global"],capture_output=True,text=True).stdout.splitlines()) if not l[1].startswith(("docker","br-","veth"))]' > /etc/nginx/home-allow.conf
 touch /etc/nginx/home-names.conf
 ln -sf /etc/nginx/sites-available/home.conf /etc/nginx/sites-enabled/home.conf
 rm -f /etc/nginx/sites-enabled/default  # home.conf is the default_server; the stock site would conflict
