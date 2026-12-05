@@ -1,7 +1,7 @@
 # homelab-dashboard
 
-A small, dependency-free dashboard for a Proxmox homelab, served at `home.home` on your LAN.
-One static page, one collector script, nginx short names (`kuma.home`, `pve1.home`, ...).
+A small, dependency-free dashboard for a Proxmox homelab, served on your LAN (by IP, or at a name like `home.<your-domain>`).
+One static page, one collector script, nginx short names (`kuma.<your-domain>`, `pve1.<your-domain>`, ...).
 Python 3 stdlib and bash only. Read-only against everything it monitors.
 
 ## What's in it
@@ -10,7 +10,7 @@ Python 3 stdlib and bash only. Read-only against everything it monitors.
 |---|---|
 | `collect.py` | Runs every minute (cron), writes `/opt/lab/data.json`: Proxmox nodes and guests, PBS backups, Pi-hole stats, Uptime Kuma status, HTTP and ping checks |
 | `index.html` | The page. Reads `data.json`, tells you when the data is stale |
-| `nginx/home.conf` | `*.home` short names mapped to your services, LAN-only |
+| `nginx/home.conf` | `<name>.<your-domain>` short names mapped to your services, LAN-only |
 | `topology/` | The network map page: `gen.py` reads Proxmox every minute (systemd timer) into `data.json`; `topology.html` draws nodes, guests, traffic flows. Describe yours in `topology-meta.json` |
 | `diun/` | **Optional.** Daily Docker image update watcher (Diun) plus flags the dashboard shows |
 | `hostscripts/homelab-update` | **Optional.** Weekly container updates, reports to Kuma push monitors |
@@ -77,9 +77,9 @@ It installs nginx, python3 and Docker, copies the files into `/opt/lab`, `/opt/d
 
 1. `/opt/homepage/homepage.env` (root-only): `HOMEPAGE_VAR_PVE1..4`, `HOMEPAGE_VAR_PBS1..2`, `HOMEPAGE_VAR_PIHOLE`.
    Use a Proxmox **PVEAuditor** token and a PBS **Audit** token, never admin.
-2. `/opt/lab/config.json`: just your Proxmox nodes (name to IP). Every guest on them is **discovered automatically** (tile, IP, status, and a `<guest-name>.home` name); Kuma, PBS and Pi-hole entries are optional. Start from `config.example.json`. Services on a non-80 port go in `/opt/lab/names.json`.
+2. `/opt/lab/config.json`: just your Proxmox nodes (name to IP). Every guest on them is **discovered automatically** (tile, IP, status, and a `<guest-name>.<your-domain>` name); Kuma, PBS and Pi-hole entries are optional. Start from `config.example.json`. Services on a non-80 port go in `/opt/lab/names.json`.
 3. Edit `/opt/homepage/topology-meta.json` and the `ISP/GATEWAY/LAN` line in `/opt/homepage/topology/index.html`.
-4. Point `home.home` and the other `*.home` names at the host (Pi-hole: Local DNS records). `python3 /opt/lab/gen-names.py --dns` prints the list.
+4. Pick your DNS domain (`"domain"` in `config.json`; any suffix works, default `home`) and point the names at the host (Pi-hole: Local DNS records). `python3 /opt/lab/gen-names.py --dns` prints the list.
 
 ### Diun (Docker update watcher), optional
 
@@ -107,7 +107,7 @@ Read these before you rely on it.
   (each node's guests are filtered by node); it has not been run on a real cluster.
 - **Python 3.9 or newer** on the dashboard host (compiled and self-tested on 3.9; run on 3.13).
 - **Guest IPs come from Proxmox's config.** Only guests with a **static IP** (LXC `net0`, VM cloud-init `ipconfig0`) get an IP,
-  a ping check and a `<name>.home` entry. DHCP guests still appear (running or stopped) but without an address or link.
+  a ping check and a `<name>.<your-domain>` entry. DHCP guests still appear (running or stopped) but without an address or link.
   The VM guest agent is not used.
 - **Services on a non-80 port** (Jellyfin `:8096`, Proxmox `:8006`, ...) need an entry in `/opt/lab/names.json`.
 - **Only the first PBS datastore** is shown per backup server. **Pi-hole v5** is not supported (v6 API only).

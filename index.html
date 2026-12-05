@@ -96,7 +96,7 @@ function render(d) {
 
   const H = clear("hosts");
   d.hosts.forEach(h => {
-    const t = tile("http://" + h.name + ".home/", h.ok ? "" : "is-down");
+    const t = tile(h.link || "", h.ok ? "" : "is-down");
     const top = el("div", "top"); top.append(el("span", "name", h.name), el("span", "state" + (h.ok ? "" : " down"), h.ok ? "Up" : "Unreachable"));
     t.append(top, el("div", "note", h.guests.map(g => g.name).join(", ")));
     if (h.ok) {
@@ -121,7 +121,7 @@ function render(d) {
 
   const B = clear("backups");
   d.backups.forEach(b => {
-    const t = tile("http://" + (b.name === "Backup server" ? "pbs" : "pbs2") + ".home/", b.ok ? "" : "is-down");
+    const t = tile(b.link || "", b.ok ? "" : "is-down");
     const top = el("div", "top"); top.append(el("span", "name", b.name), el("span", "state" + (b.ok ? "" : " down"), b.ok ? "Up" : "Unreachable"));
     t.append(top);
     if (b.ok) {
@@ -134,7 +134,7 @@ function render(d) {
     B.append(t);
   });
   d.dns.forEach(p => {
-    const t = tile("http://" + (p.name === "Pi-hole 1" ? "pihole1" : "pihole2") + ".home/", p.ok ? "" : "is-down");
+    const t = tile(p.link || "", p.ok ? "" : "is-down");
     const top = el("div", "top"); top.append(el("span", "name", p.name), el("span", "state" + (p.ok ? "" : " down"), p.ok ? "Up" : "No answer"));
     t.append(top);
     if (p.ok) {

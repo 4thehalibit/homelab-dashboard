@@ -29,7 +29,7 @@ for mid, name in c.execute("select id,name from monitor where id between 32 and 
 TEST = os.environ.get("TEST")
 if not lines and not TEST:
     print("all current, nothing to send"); raise SystemExit
-text = "Homelab updates due:\n" + "\n".join(lines) + "\nDetails: http://kuma.home/status/updates"
+text = "Homelab updates due:\n" + "\n".join(lines) + (("\nDetails: " + os.environ["DIGEST_LINK"]) if os.environ.get("DIGEST_LINK") else "")
 if TEST:
     text = "Homelab test message from the update digest. If you can read this, this channel works."
 print(text)

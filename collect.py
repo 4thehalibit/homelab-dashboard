@@ -67,7 +67,7 @@ def node(name):
     ip = NODES[name]
     hdr = {"Authorization": f"PVEAPIToken={E.get('PVE_TOKEN_ID', 'homepage@pve!homepage')}={E.get('HOMEPAGE_VAR_' + name.upper(), '')}"}
     base = f"https://{ip}:8006/api2/json"
-    h = {"name": name, "ok": False, "guests": [], "storage": []}
+    h = {"name": name, "ok": False, "guests": [], "storage": [], "link": f"https://{ip}:8006/"}
     try:
         st = jdata(f"{base}/nodes/{name}/status", hdr)
         h.update(ok=True, cpu=round(st["cpu"] * 100, 1), load=float(st["loadavg"][0]), cores=st["cpuinfo"]["cpus"],
@@ -116,7 +116,7 @@ def node(name):
 def pbs(label, ip, secret):
     hdr = {"Authorization": f"PBSAPIToken={E.get('PBS_TOKEN_ID', 'homepage@pbs!homepage')}:{E.get(secret, '')}"}
     base = f"https://{ip}:8007/api2/json"
-    r = {"name": label, "ok": False}
+    r = {"name": label, "ok": False, "link": f"https://{ip}:8007/"}
     try:
         ds = jdata(f"{base}/status/datastore-usage", hdr)[0]
         r.update(ok=True, store=ds["store"], used=ds["used"], total=ds["total"])
@@ -140,7 +140,7 @@ def pbs(label, ip, secret):
 
 # ---------- Pi-hole ----------
 def pihole(label, ip):
-    r = {"name": label, "ok": False}
+    r = {"name": label, "ok": False, "link": f"http://{ip}/admin/"}
     code, body = http(f"http://{ip}/api/auth", method="POST", body=json.dumps({"password": E.get("HOMEPAGE_VAR_PIHOLE", "")}).encode())
     if code != 200:
         return r

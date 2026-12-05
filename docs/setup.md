@@ -10,7 +10,7 @@ README; use this when you are building it for real.
  ┌──────────────────┐            ┌─────────────────────────────┐            ┌────────────────────┐
  │ apt-pending      │──push────▶ │ collect.py  (every minute)  │──reads───▶ │ status page "updates"│
  │ homelab-update   │            │ topology gen.py (1 min)     │            │ push monitors       │
- │ (install-node.sh)│◀──API(RO)──│ nginx  (*.home names, page) │            └────────────────────┘
+ │ (install-node.sh)│◀──API(RO)──│ nginx  (<name>.<domain>, page) │            └────────────────────┘
  └──────────────────┘            │ Diun in Docker (daily)  ────┼──push────▶ (Docker updates monitor)
  PBS, Pi-hole  ◀──API (read-only)│ install.sh                  │
                                  └─────────────────────────────┘
@@ -112,12 +112,12 @@ git clone https://github.com/4thehalibit/homelab-dashboard && cd homelab-dashboa
 ## 4. Fill in the config
 
 You do **not** have to list your servers. Every Proxmox guest (containers and VMs) is found automatically, with its
-name, IP, status, CPU and memory, and gets a tile on the dashboard and a `<guest-name>.home` name. What you configure:
+name, IP, status, CPU and memory, and gets a tile on the dashboard and a `<guest-name>.<domain>` name. What you configure:
 
 | File | What to put in it |
 |---|---|
 | `/opt/homepage/homepage.env` (root-only) | One line per secret, **no spaces or quotes needed**:<br>`HOMEPAGE_VAR_PVE1=<pve1 token secret>`<br>`HOMEPAGE_VAR_PVE2=...` (variable name = `HOMEPAGE_VAR_` + node name in capitals)<br>`HOMEPAGE_VAR_PBS1=<pbs token secret>`<br>`HOMEPAGE_VAR_PIHOLE=<pihole app password>` |
-| `/opt/lab/config.json` | **Required:** your Proxmox nodes (name to IP). **Optional:** `pbs` and `pihole` entries, the Kuma URL and `os_monitor_ids`, the `proxy` guest, `services` (to give a tile a nicer name, description, link or health URL; guests listed here are not repeated in the automatic group), and `ignore` (guest names or ids to hide). See `config.example.json` |
+| `/opt/lab/config.json` | **Required:** your Proxmox nodes (name to IP). **Optional:** `domain` (your DNS suffix, default `home`) and `dashboard_name` (the dashboard is `<dashboard_name>.<domain>`, default `home`), `pbs` and `pihole` entries, the Kuma URL and `os_monitor_ids`, the `proxy` guest, `services` (to give a tile a nicer name, description, link or health URL; guests listed here are not repeated in the automatic group), and `ignore` (guest names or ids to hide). See `config.example.json` |
 | `/opt/lab/names.json` | Only for services that are not on port 80 or not plain http. Example: `{"jellyfin": "http://192.168.1.54:8096", "pbs": "https://192.168.1.41:8007"}` |
 | `/opt/homepage/topology-meta.json` | Notes for the network map: your nodes (machine, storage, switch port), a description per guest, and the traffic flows |
 | `/opt/homepage/topology/index.html` | The `ISP`, `GATEWAY`, `LAN` line and the edge/switch boxes, to match your house |
@@ -164,18 +164,28 @@ The weekly updater upgrades the packages inside the containers you list, nothing
 
 ## 6. DNS names (Pi-hole)
 
-Every guest is reachable as `<guest-name>.home`, plus `home.home` for the dashboard and `<node>.home` for each Proxmox
-node. All of them point at the **dashboard host**, and nginx forwards each name to the right place (the list is
-regenerated every 5 minutes from what Proxmox reports).
+**Choose a domain.** The names are `<guest-name>.<domain>`. You can use any suffix your DNS will answer for: a name you own
+(`lab.example.com`), `home.arpa` (the standard for home networks, RFC 8375), or something like `home` or `lab`. Set it in
+`/opt/lab/config.json`:
 
-Print the names to add:
+```json
+"domain": "home.arpa",
+"dashboard_name": "dash"
+```
+
+The dashboard itself is then `dash.home.arpa`. Every guest becomes `<guest-name>.home.arpa` and every node `<node>.home.arpa`.
+(Defaults are `domain: "home"` and `dashboard_name: "home"`. The dashboard also answers on the host's raw IP and on any name
+nginx has no entry for.)
+
+All names point at the **dashboard host**, and nginx forwards each to the right place (regenerated every 5 minutes from
+what Proxmox reports). Print the names to add:
 
 ```bash
 python3 /opt/lab/gen-names.py --dns
 ```
 
-In Pi-hole: Settings > **Local DNS Records**. Add one record per name, each with the dashboard host's IP.
-Other DNS servers work the same way. You can also skip names entirely and open `http://<dashboard-ip>/`.
+In Pi-hole: Settings > **Local DNS Records**. Add one record per name, each with the dashboard host's IP. Other DNS servers work
+the same way. You can also skip names entirely and open `http://<dashboard-ip>/`.
 
 ## 7. Check that it works
 

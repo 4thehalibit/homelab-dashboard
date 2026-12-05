@@ -28,7 +28,7 @@ install -m 755 diun/check.sh diun/flag.sh diun/notify.sh diun/run.sh /opt/diun/
 [ -f /opt/diun/diun.env ] || { install -m 600 diun/diun.env.example /opt/diun/diun.env; echo "EDIT /opt/diun/diun.env"; }
 install -m 644 cron/diun-check cron/diun-flag /etc/cron.d/ 2>/dev/null || true
 
-# nginx: <guest-name>.home for every Proxmox guest (generated), restricted to this host's own LAN
+# nginx: <guest-name>.<domain> for every Proxmox guest (generated), restricted to this host's own LAN
 install -m 644 nginx/home.conf /etc/nginx/sites-available/home.conf
 install -m 644 nginx/home-proxy.inc /etc/nginx/home-proxy.inc
 install -m 755 nginx/gen-names.py /opt/lab/gen-names.py
@@ -51,7 +51,7 @@ Next:
      lines in /opt/homepage/topology/index.html.
   2. Open http://THIS-HOST-IP/ . Guests appear within a minute.
   3. Start Diun:  TZ=America/Chicago /opt/diun/run.sh
-  4. Names: every guest is reachable as <guest-name>.home. Add them in your DNS (all pointing at this host):
+  4. Names: every guest is reachable as <guest-name>.<domain> ("domain" in /opt/lab/config.json, default home). Add them in your DNS (all pointing at this host):
        python3 /opt/lab/gen-names.py --dns
      Services on a non-default port (e.g. Jellyfin :8096) go in /opt/lab/names.json.
 MSG

@@ -1,4 +1,6 @@
 {
+  "domain": "home",
+  "dashboard_name": "home",
   "nodes": {
     "pve1": "192.168.1.11",
     "pve2": "192.168.1.12"
@@ -37,7 +39,7 @@
       "Apps",
       "Jellyfin",
       "Movies and TV",
-      "http://jellyfin.home/",
+      "http://192.168.1.54:8096/health",
       "http://192.168.1.54:8096/health",
       "pve2",
       1054,
@@ -48,7 +50,7 @@
       "Infrastructure",
       "Uptime Kuma",
       "Checks everything, sends alerts",
-      "http://kuma.home/",
+      "http://192.168.1.52/",
       "http://192.168.1.52/",
       "pve1",
       1052,

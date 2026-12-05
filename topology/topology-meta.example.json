@@ -7,7 +7,7 @@
   "guests": {
     "pihole1": {"kind": "dns", "role": "Pi-hole, primary DNS.", "url": "http://192.168.1.21/admin/"},
     "kuma": {"kind": "mgmt", "role": "Uptime Kuma: checks everything, sends alerts.", "url": "http://192.168.1.52/"},
-    "home": {"kind": "mgmt", "role": "This dashboard and the *.home name proxy.", "url": "http://home.home/"},
+    "home": {"kind": "mgmt", "role": "This dashboard and the short-name proxy.", "url": ""},
     "proxy": {"kind": "public", "role": "Reverse proxy. The only thing the internet reaches.", "url": ""}
   },
   "flows": [
@@ -15,8 +15,8 @@
       {"label": "Device", "sub": "router DHCP hands out the Pi-hole"},
       {"label": "pihole1", "sub": "ad blocking, local names", "guests": ["pihole1"]},
       {"label": "Internet"}]},
-    {"title": "A *.home name", "note": "kuma.home ...", "steps": [
-      {"label": "Browser", "sub": "kuma.home"},
+    {"title": "A short name", "note": "kuma.<domain> ...", "steps": [
+      {"label": "Browser", "sub": "kuma.<domain>"},
       {"label": "pihole1", "sub": "record points at the dashboard host", "guests": ["pihole1"]},
       {"label": "home", "sub": "nginx picks the backend", "guests": ["home"]},
       {"label": "The service"}]}
