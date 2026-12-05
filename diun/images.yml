@@ -1,0 +1,9 @@
+# Images to watch. Pin = the version you run. After you upgrade an app, change its pin here
+# and the alert clears on the next daily check. Not watched: postgres/valkey (floating tags), homepage (:latest).
+- {name: "louislam/uptime-kuma:2.5.12", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^\d+\.\d+\.\d+$']}
+- {name: "jc21/nginx-proxy-manager:2.17.1", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^\d+\.\d+\.\d+$']}
+- {name: "ghcr.io/mealie-recipes/mealie:v3.31.0", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^v\d+\.\d+\.\d+$']}
+- {name: "ghcr.io/linuxserver/bookstack:26.09.3", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^\d+\.\d+\.\d{1,3}$']}
+- {name: "docker.io/netboxcommunity/netbox:v4.7.5-5.1.2", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^v\d+\.\d+\.\d+-\d+\.\d+\.\d+$']}
+- {name: "docker.io/library/mariadb:11.8.9", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^11\.8\.\d+$']}
+- {name: "docker.io/crazymax/diun:4.34.0", watch_repo: true, max_tags: 10, sort_tags: semver, include_tags: ['^\d+\.\d+\.\d+$']}

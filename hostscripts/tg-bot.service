@@ -1,0 +1,16 @@
+[Unit]
+Description=Home lab Telegram helper bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 -u /usr/local/sbin/tg-bot
+Restart=always
+RestartSec=30
+RuntimeDirectory=tg-bot
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

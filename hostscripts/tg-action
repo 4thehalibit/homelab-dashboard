@@ -1,0 +1,117 @@
+#!/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  # ssh forced commands get a minimal PATH
+# Fixed actions for the Telegram bot. Installed on every PVE node and wired up as the forced
+# command of the bot's SSH key in /root/.ssh/authorized_keys, so the key can run NOTHING else.
+#   docker-update <app> <tag>   snapshot CT to PBS, bump the tag, redeploy, health check, roll back on failure
+#   pin <app> <tag>             (pve4 only) bump the Diun pin and refresh the update flags
+#   apt-upgrade                 dist-upgrade this host, report whether a reboot is needed
+#   reboot                      reboot this host in 10 s
+#   status                      read-only: boot time, kernel, guests running
+# Last output line is always "RESULT ok|fail <msg>".
+set -u
+exec 9>/run/tg-action.lock
+flock -n 9 || { echo "RESULT fail another action is already running on this host"; exit 1; }
+read -r act app tag extra <<<"${SSH_ORIGINAL_COMMAND:-}"
+[ -z "${extra:-}" ] || { echo "RESULT fail bad request"; exit 1; }
+fail() { echo "RESULT fail $*"; exit 1; }
+say() { echo "- $*"; }
+TAG_RE='^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+\.[0-9]+\.[0-9]+)?$'
+
+# app:node:CT:dir:container:image in the compose/run file:image name in Diun's images.yml:kind:health-wait(x5s)
+# kinds: compose = image line in compose.yml | netbox = .env + override + Dockerfile, rebuilt | diun = docker run in run.sh
+APPS="kuma:pve1:1052:/opt/kuma:kuma:louislam/uptime-kuma:louislam/uptime-kuma:compose:18
+npm:pve3:1031:/opt/npm:npm:jc21/nginx-proxy-manager:jc21/nginx-proxy-manager:compose:18
+mealie:pve4:1051:/opt/mealie:mealie:ghcr.io/mealie-recipes/mealie:ghcr.io/mealie-recipes/mealie:compose:24
+bookstack:pve4:1056:/opt/bookstack:bookstack-bookstack-1:lscr.io/linuxserver/bookstack:ghcr.io/linuxserver/bookstack:compose:30
+netbox:pve4:1053:/opt/netbox-docker:netbox-docker-netbox-1:netbox:docker.io/netboxcommunity/netbox:netbox:60
+diun:pve4:1055:/opt/diun:diun:crazymax/diun:docker.io/crazymax/diun:diun:12"
+PROBE_bookstack="http://192.168.7.56:6875/login"   # extra HTTP check after the container is up
+
+lookup() { echo "$APPS" | grep "^$1:" | head -n1; }
+
+case "$act" in
+docker-update)
+  row=$(lookup "${app:-}") || true
+  [ -n "$row" ] || fail "unknown app"
+  IFS=: read -r _ node vm dir ctr img pinimg kind wait <<<"$row"
+  [ "$node" = "$(hostname)" ] || fail "$app lives on $node, not $(hostname)"
+  [[ "${tag:-}" =~ $TAG_RE ]] || fail "bad tag"
+  X() { pct exec "$vm" -- bash -c "$1"; }   # run inside the app's CT
+  case $kind in
+    compose) old=$(X "sed -n 's|^ *image: *$img:||p' $dir/compose.yml | head -n1"); want() { echo "$img:$1"; } ;;
+    netbox)  old=$(X "sed -n 's|^VERSION=||p' $dir/.env | head -n1");               want() { echo "netbox:$1-plugins"; } ;;
+    diun)    old=$(X "sed -n 's|.*crazymax/diun:\([0-9.]*\).*|\1|p' $dir/run.sh | head -n1"); want() { echo "crazymax/diun:$1"; } ;;
+  esac
+  [[ "$old" =~ $TAG_RE ]] || fail "could not read current tag"
+  [ "$old" != "$tag" ] || fail "already on $tag"
+  say "backup CT $vm to PBS"
+  vzdump "$vm" --storage pbs --mode snapshot --notes-template "before $app update to $tag (bot)" >/tmp/tg-vzdump.log 2>&1 || fail "backup failed, nothing changed (see /tmp/tg-vzdump.log)"
+  say "$old -> $tag"
+  setver() {  # $1 = tag to write into the files
+    case $kind in
+      compose) X "sed -i 's|image: $img:.*|image: $img:$1|' $dir/compose.yml" ;;
+      netbox)  X "cd $dir && sed -i 's|^VERSION=.*|VERSION=$1|' .env && sed -i 's|image: netbox:.*-plugins|image: netbox:$1-plugins|' docker-compose.override.yml && sed -i 's|^FROM netboxcommunity/netbox:.*|FROM netboxcommunity/netbox:$1|' Dockerfile-Plugins" ;;
+      diun)    X "sed -i 's|crazymax/diun:[0-9.]*|crazymax/diun:$1|' $dir/run.sh" ;;
+    esac
+  }
+  deploy() {  # $1 = build (moving forward) or nobuild (rollback; the old netbox image is still local)
+    case $kind in
+      compose) X "cd $dir && docker compose pull -q && docker compose up -d" ;;
+      netbox)  if [ "$1" = build ]; then X "cd $dir && docker compose build -q netbox && docker compose up -d"; else X "cd $dir && docker compose up -d"; fi ;;
+      diun)    X "cd $dir && sh run.sh" ;;
+    esac
+  }
+  X "cd $dir && for f in compose.yml .env docker-compose.override.yml Dockerfile-Plugins run.sh; do [ -f \$f ] && cp \$f \$f.bak-bot-\$(date +%F-%H%M); done; true"
+  setver "$tag" || fail "file edit failed"
+  deploy build >/tmp/tg-compose.log 2>&1
+  probe_var="PROBE_$app"; probe="${!probe_var:-}"
+  ok=0
+  for i in $(seq 1 "$wait"); do
+    sleep 5
+    st=$(X "docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}|{{.Config.Image}}|{{.RestartCount}}' $ctr" 2>/dev/null)
+    if [ "${st%%|*}" = healthy ] || { [ "${st%%|*}" = running ] && [ "$i" -ge 6 ]; }; then
+      case "$st" in *"|$(want "$tag")|0")
+        if [ -z "$probe" ] || curl -fsS -m 5 -o /dev/null "$probe"; then ok=1; break; fi;; esac
+    fi
+  done
+  if [ $ok = 1 ]; then echo "RESULT ok $app is on $tag and ${st%%|*}"; exit 0; fi
+  say "health check failed ($st); rolling back to $old"
+  setver "$old" && deploy nobuild >>/tmp/tg-compose.log 2>&1
+  fail "$app did not come up healthy on $tag; put back to $old (a backup from just before is on PBS if data needs restoring)"
+  ;;
+pin)
+  row=$(lookup "${app:-}") || true
+  [ -n "$row" ] || fail "unknown app"
+  IFS=: read -r _ _ _ _ _ _ pinimg _ <<<"$row"
+  [[ "${tag:-}" =~ $TAG_RE ]] || fail "bad tag"
+  [ "$(hostname)" = pve4 ] || fail "pins live on pve4"
+  pct exec 1055 -- bash -c "sed -i -E 's#(name: \"$pinimg:)[^\"]+#\\1$tag#' /opt/diun/images.yml && /opt/diun/check.sh" >/dev/null 2>&1 || fail "pin update failed"
+  echo "RESULT ok pin for $app is now $tag"
+  ;;
+apt-upgrade)
+  say "apt update"
+  apt-get update -qq >/tmp/tg-apt.log 2>&1 || fail "apt update failed (see /tmp/tg-apt.log)"
+  n=$(apt-get -s dist-upgrade | grep -c '^Inst ')
+  [ "$n" -gt 0 ] || { /usr/local/sbin/apt-pending >/dev/null 2>&1; echo "RESULT ok nothing to upgrade"; exit 0; }
+  DEBIAN_FRONTEND=noninteractive apt-get -y -qq -o Dpkg::Options::=--force-confold dist-upgrade >>/tmp/tg-apt.log 2>&1 || fail "upgrade failed (see /tmp/tg-apt.log)"
+  /usr/local/sbin/apt-pending >/dev/null 2>&1  # refresh the dashboard flag now instead of at 10:05
+  newest=$(ls -1 /boot | sed -n 's/^vmlinuz-//p' | sort -V | tail -n1)
+  if [ "$newest" != "$(uname -r)" ]; then rb="reboot needed (new kernel $newest)"; else rb="no reboot needed"; fi
+  echo "RESULT ok upgraded $n packages, $rb"
+  ;;
+reboot)
+  systemd-run --on-active=10 /sbin/reboot >/dev/null 2>&1
+  echo "RESULT ok rebooting $(hostname) in 10 s"
+  ;;
+status)
+  # pct list columns: VMID Status Lock Name; qm list columns: VMID Name Status ...
+  l=$( { pct list 2>/dev/null | awk 'NR>1{print ($2=="running"?"R":"S"), $NF}'; qm list 2>/dev/null | awk 'NR>1{print ($3=="running"?"R":"S"), $2}'; } )
+  r=$(printf '%s
+' "$l" | grep -c '^R'); t=$(printf '%s
+' "$l" | grep -c .)
+  down=$(printf '%s
+' "$l" | awk '$1=="S"{printf "%s ", $2}')
+  echo "RESULT ok boot=$(awk '/^btime/{print $2}' /proc/stat) kernel=$(uname -r) guests=$r/$t${down:+ not running: $down}"
+  ;;
+*) fail "unknown action" ;;
+esac

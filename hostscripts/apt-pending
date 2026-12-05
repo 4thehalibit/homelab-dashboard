@@ -1,0 +1,13 @@
+#!/bin/bash
+# Daily: report pending apt updates on this Proxmox node to its Uptime Kuma push monitor.
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+. /etc/default/apt-pending
+if ! apt-get update -qq >/dev/null 2>&1; then s=down; m='apt update failed'
+else
+  list=$(apt-get -s dist-upgrade 2>/dev/null | awk '/^Inst/{print $2}')
+  c=$(printf '%s' "$list" | grep -c .)
+  if [ "$c" -eq 0 ]; then s=up; m='Up to date'
+  else s=down; m="$c updates pending: $(printf '%s\n' "$list" | head -8 | tr '\n' ' ')"; fi
+fi
+echo "$(date '+%F %T') $s $m"
+[ -n "${DRY:-}" ] || curl -fsS -m 10 -o /dev/null -G "$PUSH" --data-urlencode "status=$s" --data-urlencode "msg=$m"

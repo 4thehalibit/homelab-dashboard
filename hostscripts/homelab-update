@@ -1,0 +1,53 @@
+#!/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin  # cron runs with a minimal PATH (no pct)
+# Weekly LXC updates, run from /etc/cron.d/homelab-update on each node.
+# Usage: homelab-update CTID [CTID...]
+# Pi-hole CTs also get pihole -up, a clean gravity run and a freshness check,
+# reported to Uptime Kuma via PUSH_<CTID>=<push url> in /etc/default/homelab-update.
+# Docker images inside CTs are pinned in their compose files and left alone.
+set -u
+[ -f /etc/default/homelab-update ] && . /etc/default/homelab-update
+log() { echo "$(date '+%F %T') $*"; }
+
+push() { # url status msg
+  [ -n "${DRY:-}" ] && { echo "DRY push $2: $3"; return 0; }
+  [ -n "$1" ] && curl -fsS -m 10 -o /dev/null -G "$1" --data-urlencode "status=$2" --data-urlencode "msg=$3"
+}
+
+failed=''   # CTs whose update failed; reported to this node's Kuma push monitor (PUSH_NODE) at the end
+for id in "$@"; do
+  log "== CT $id"
+  if ! pct exec "$id" -- bash -c 'export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get -y -qq -o Dpkg::Options::=--force-confold upgrade >/dev/null'; then
+    log "apt failed"; apt_failed=1; failed="$failed $id"
+  else
+    apt_failed=0
+  fi
+  pct exec "$id" -- test -x /usr/local/bin/pihole || continue
+
+  url_var="PUSH_$id"; url="${!url_var:-}"
+  # [g] keeps pgrep from matching this script's own command line
+  out=$(pct exec "$id" -- bash -s 2>&1 <<'EOF'
+export PATH=$PATH:/usr/local/bin:/usr/sbin
+pihole -up >/var/log/pihole/homelab-up.log 2>&1 || { echo "pihole -up failed, see /var/log/pihole/homelab-up.log"; exit 1; }
+# pihole -up restores its own weekly gravity cron; ours replaces it so the two never collide
+sed -i '/updateGravity/s/^\([0-9]\)/#\1/' /etc/cron.d/pihole
+while pgrep -f '[g]ravity\.sh' >/dev/null; do sleep 5; done
+systemctl restart pihole-FTL; sleep 5
+pihole -g >/var/log/pihole/homelab-gravity.log 2>&1
+err=$(grep -E 'locked|✗' /var/log/pihole/homelab-gravity.log | head -3)
+[ -z "$err" ] || { echo "gravity errors: $err"; exit 1; }
+n=$(pihole-FTL sqlite3 /etc/pihole/gravity.db "select count(*) from gravity")
+t=$(pihole-FTL sqlite3 /etc/pihole/gravity.db "select value from info where property='updated'")
+[ "${n:-0}" -gt 400000 ] || { echo "only ${n:-0} domains in gravity"; exit 1; }
+[ $(( $(date +%s) - ${t:-0} )) -lt 86400 ] || { echo "gravity not refreshed (updated=$t)"; exit 1; }
+echo "OK $n domains, $(pihole -v | grep -o 'Core version is v[0-9.]*' | cut -d' ' -f4)"
+EOF
+  )
+  rc=$?
+  [ "$apt_failed" = 1 ] && { rc=1; out="apt upgrade failed; $out"; }
+  [ $rc -ne 0 ] && case " $failed " in *" $id "*) ;; *) failed="$failed $id";; esac
+  log "$out"
+  if [ $rc -eq 0 ]; then push "$url" up "$out"; else push "$url" down "$out"; fi
+done
+# one report per node: up if every CT updated, down naming the CTs that failed
+if [ -z "$failed" ]; then push "${PUSH_NODE:-}" up "CTs updated: $*"; else push "${PUSH_NODE:-}" down "update failed in CT:${failed}"; fi

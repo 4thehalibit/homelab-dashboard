@@ -1,0 +1,1 @@
+5 10 * * * root /usr/local/sbin/apt-pending >>/var/log/apt-pending.log 2>&1

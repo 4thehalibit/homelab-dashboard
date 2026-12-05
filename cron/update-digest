@@ -1,0 +1,1 @@
+30 10 1 * * root /usr/sbin/pct exec 1052 -- python3 -W ignore /usr/local/sbin/update-digest >>/var/log/update-digest.log 2>&1

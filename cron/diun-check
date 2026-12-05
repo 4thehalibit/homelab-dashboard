@@ -1,0 +1,1 @@
+0 10 * * * root /opt/diun/check.sh >>/var/log/diun-check.log 2>&1

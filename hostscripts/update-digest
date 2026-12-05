@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Monthly: one message listing what is outdated, built from the latest results of the
+Uptime Kuma push monitors 32-36 (Docker images + pve1-4 OS). Sends nothing when all are current.
+Sends through every active notification channel set up in Kuma (CallMeBot/Messenger and Telegram),
+reading the settings from Kuma's database at send time, so no token is copied anywhere.
+DRY=1 prints only. TEST=1 sends a short test message to every channel."""
+import sqlite3, json, os, re, datetime, urllib.request
+from urllib.parse import urlparse, urlencode, parse_qsl, urlunparse
+
+c = sqlite3.connect('file:/var/lib/docker/volumes/kuma_kuma-data/_data/kuma.db?mode=ro', uri=True)
+lines = []
+for mid, name in c.execute("select id,name from monitor where id between 32 and 36 order by id"):
+    row = c.execute("select status,msg,time from heartbeat where monitor_id=? order by id desc limit 1", (mid,)).fetchone()
+    label = name.replace(" updates", "")
+    if not row:
+        lines.append(f"- {label}: no report yet"); continue
+    status, msg, t = row
+    age = datetime.datetime.utcnow() - datetime.datetime.strptime(t[:19], "%Y-%m-%d %H:%M:%S")
+    if age > datetime.timedelta(hours=36):
+        lines.append(f"- {label}: no report for {age.days} days"); continue
+    if status == 1:
+        continue
+    if name.startswith("Docker"):
+        lines.append("- Docker: " + re.sub(r"^Updates available:\s*", "", msg))
+    else:
+        m = re.match(r"\d+ updates", msg)
+        lines.append(f"- {name.split()[0]}: " + (m.group(0) if m else msg))
+
+TEST = os.environ.get("TEST")
+if not lines and not TEST:
+    print("all current, nothing to send"); raise SystemExit
+text = "Homelab updates due:\n" + "\n".join(lines) + "\nDetails: http://kuma.home/status/updates"
+if TEST:
+    text = "Homelab test message from the update digest. If you can read this, this channel works."
+print(text)
+if os.environ.get("DRY"):
+    raise SystemExit
+
+results = []
+for nid, name, cfgtxt in c.execute("select id, name, config from notification where active=1 order by id"):
+    d = json.loads(cfgtxt)
+    kind = d.get("type")
+    try:
+        if kind == "CallMeBot":
+            u = urlparse(d["callMeBotEndpoint"]); q = dict(parse_qsl(u.query)); q["text"] = text
+            urllib.request.urlopen(urlunparse(u._replace(query=urlencode(q))), timeout=20)
+        elif kind == "telegram":
+            base = (d.get("telegramServerUrl") or "https://api.telegram.org").rstrip("/")
+            body = urlencode({"chat_id": d["telegramChatID"], "text": text, "disable_web_page_preview": "true"}).encode()
+            urllib.request.urlopen(urllib.request.Request(base + "/bot" + d["telegramBotToken"] + "/sendMessage", data=body), timeout=20)
+        else:
+            continue
+        results.append(f"{name}: sent")
+    except Exception as e:
+        results.append(f"{name}: FAILED ({type(e).__name__})")
+print("; ".join(results) if results else "no usable channel found")

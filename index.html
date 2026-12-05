@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home lab</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #121314; --panel: #1a1b1c; --text: #e4e5e6; --muted: #8b8f93; --line: #2a2c2e; --line-strong: #44474a;
+    --ok: #58a982; --warn: #c9a55c; --bad: #d9786f; --info: #86a3c4; --link: #7ba6d9; --bar: #6f7377;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 1080px; margin: 0 auto; padding: 24px 20px 48px; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 14px; }
+  h1 { font-size: 24px; font-weight: 650; margin: 0; }
+  .sub { color: var(--muted); margin: 2px 0 0; }
+  .hmeta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; color: var(--muted); white-space: nowrap; padding-top: 6px; }
+  h2 { font-size: 13px; font-weight: 650; color: var(--muted); margin: 18px 0 6px; }
+  a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+
+  .attn { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+  .arow { display: flex; gap: 10px; align-items: baseline; padding: 7px 12px; border-top: 1px solid var(--line); }
+  .arow:first-child { border-top: 0; }
+  .arow::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); transform: translateY(-1px); }
+  .arow.bad::before { background: var(--bad); } .arow.info::before { background: var(--info); }
+  .arow b { font-weight: 600; } .arow span { color: var(--muted); font-size: 13px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 6px; }
+  .tile { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 8px; color: inherit; text-decoration: none; min-width: 0; }
+  a.tile:hover { border-color: var(--line-strong); text-decoration: none; }
+  a.tile:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .tile.is-down { border-color: var(--bad); }
+  .top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .name { font-weight: 600; font-size: 14px; }
+  .state { font-size: 12px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; color: var(--muted); }
+  .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .state.down { color: var(--bad); } .state.down::before { background: var(--bad); }
+  .state.idle::before { background: var(--muted); }
+  .note { color: var(--muted); font-size: 12px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot { font-size: 12px; } .foot:empty { display: none; }
+  .foot.update, .foot.warn { color: var(--warn); } .foot.reboot { color: var(--info); } .foot.ok { color: var(--muted); } .foot.bad { color: var(--bad); }
+
+  .meters { display: grid; gap: 3px; margin: 3px 0 2px; }
+  .meter { display: grid; grid-template-columns: 3.2rem 1fr 2.4rem; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .track { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+  .fill { height: 100%; background: var(--bar); } .fill.hot { background: var(--warn); } .fill.crit { background: var(--bad); }
+  .meter b { font-weight: 500; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+  .big { font-size: 17px; font-weight: 600; line-height: 1.25; font-variant-numeric: tabular-nums; }
+
+  .rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .srow { display: grid; grid-template-columns: 15rem 1fr 8rem; gap: 12px; align-items: center; padding: 6px 12px; background: var(--panel); font-size: 13px; }
+  .srow .meta { text-align: right; }
+  .lnk { font: inherit; background: none; border: 0; padding: 0; color: var(--link); cursor: pointer; } .lnk:hover { text-decoration: underline; }
+  .stale { background: var(--panel); border: 1px solid var(--bad); color: var(--bad); border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; display: none; }
+  @media (max-width: 620px) { .rows { grid-template-columns: 1fr; } .srow { grid-template-columns: 1fr; gap: 3px; } .srow .meta { text-align: left; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div><h1>Home lab</h1><p class="sub"><span id="sub">Loading</span> &middot; <span id="stamp"></span> &middot; <button class="lnk" id="shot" title="Save a picture of this page to send to someone">Save image</button> &middot; <button class="lnk" id="page" title="Save this page as a single file">Save page</button></p></div>
+  </header>
+  <div class="stale" id="stale"></div>
+  <div id="attention"></div>
+  <h2>Hosts</h2><div class="grid" id="hosts"></div>
+  <h2>Storage</h2><div class="rows" id="storage"></div>
+  <h2>Backups and DNS</h2><div class="grid" id="backups"></div>
+  <div id="groups"></div>
+</main>
+<script>
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
+const tile = (url, cls) => { const n = el(url ? "a" : "div", "tile " + (cls || "")); if (url) n.href = url; return n; };
+const gb = b => b >= 2 ** 40 ? (b / 2 ** 40).toFixed(1) + " TB" : b >= 2 ** 30 ? (b / 2 ** 30).toFixed(b >= 10 * 2 ** 30 ? 0 : 1) + " GB" : Math.round(b / 2 ** 20) + " MB";
+const dur = s => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m"; };
+const ago = s => s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 129600 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " d ago";
+const num = n => n.toLocaleString();
+const meter = (label, v) => { v = Math.round(v); const m = el("div", "meter"), tr = el("div", "track"), f = el("div", "fill" + (v >= 90 ? " crit" : v >= 80 ? " hot" : ""));
+  f.style.width = Math.max(v, 2) + "%"; tr.append(f); m.append(el("span", null, label), tr, el("b", null, v + "%")); return m; };
+const clear = id => { const n = document.getElementById(id); n.replaceChildren(); return n; };
+let generated = 0;
+
+function render(d) {
+  generated = d.generated;
+  const att = d.attention;
+  document.getElementById("sub").textContent = att.length ? (att.length === 1 ? "One item needs attention" : att.length + " items need attention") : "Everything is running and up to date";
+  const A = clear("attention");
+  if (att.length) {
+    const box = el("div", "attn");
+    att.forEach(a => { const r = el("div", "arow " + a.level); r.append(el("b", null, a.title)); if (a.detail) r.append(el("span", null, a.detail)); box.append(r); });
+    A.append(box);
+  }
+
+  const H = clear("hosts");
+  d.hosts.forEach(h => {
+    const t = tile("http://" + h.name + ".home/", h.ok ? "" : "is-down");
+    const top = el("div", "top"); top.append(el("span", "name", h.name), el("span", "state" + (h.ok ? "" : " down"), h.ok ? "Up" : "Unreachable"));
+    t.append(top, el("div", "note", h.guests.map(g => g.name).join(", ")));
+    if (h.ok) {
+      const m = el("div", "meters");
+      m.append(meter("CPU", h.cpu), meter("Memory", h.mem_used / h.mem_total * 100), meter("Disk", h.root_used / h.root_total * 100));
+      t.append(m, el("div", "meta", "Up " + dur(h.uptime) + " · load " + h.load.toFixed(2) + " · " + h.kernel.replace("-pve", "")));
+      const f = [];
+      if (h.reboot) f.push(["reboot", "Reboot pending"]);
+      if (h.os === "pending") f.push(["warn", "OS updates pending"]);
+      if (!f.length) f.push(["ok", h.os === "unknown" ? "Update status unknown" : "Up to date"]);
+      t.append(el("div", "foot " + f[0][0], f.map(x => x[1]).join(" · ")));
+    }
+    H.append(t);
+  });
+
+  const S = clear("storage");
+  d.hosts.forEach(h => h.storage.forEach(s => {
+    const r = el("div", "srow"), tr = el("div", "track"), f = el("div", "fill" + (s.used / s.total >= .9 ? " crit" : s.used / s.total >= .8 ? " hot" : ""));
+    f.style.width = Math.max(s.used / s.total * 100, 1) + "%"; tr.append(f);
+    r.append(el("span", null, h.name + " · " + s.name), tr, el("span", "meta", gb(s.used) + " of " + gb(s.total))); S.append(r);
+  }));
+
+  const B = clear("backups");
+  d.backups.forEach(b => {
+    const t = tile("http://" + (b.name === "Backup server" ? "pbs" : "pbs2") + ".home/", b.ok ? "" : "is-down");
+    const top = el("div", "top"); top.append(el("span", "name", b.name), el("span", "state" + (b.ok ? "" : " down"), b.ok ? "Up" : "Unreachable"));
+    t.append(top);
+    if (b.ok) {
+      t.append(el("div", "big", b.last_ok ? ago(d.generated - b.last_ok) : "None in 36h"), el("div", "note", "last good backup"));
+      const m = el("div", "meters"); m.append(meter("Store", b.used / b.total * 100)); t.append(m);
+      t.append(el("div", "meta", gb(b.used) + " of " + gb(b.total) + (b.full_in_days != null ? " · full in ~" + b.full_in_days + " days" : "")));
+      const warns = (b.problems || []).map(p => p.count + " " + p.kind + (p.count > 1 ? "s" : "") + " (" + p.job + ")");
+      t.append(el("div", "foot " + (b.problems.some(p => p.kind === "error") ? "bad" : warns.length ? "warn" : "ok"), warns.length ? warns.join(", ") + " in 24h" : "No problems in 24h"));
+    }
+    B.append(t);
+  });
+  d.dns.forEach(p => {
+    const t = tile("http://" + (p.name === "Pi-hole 1" ? "pihole1" : "pihole2") + ".home/", p.ok ? "" : "is-down");
+    const top = el("div", "top"); top.append(el("span", "name", p.name), el("span", "state" + (p.ok ? "" : " down"), p.ok ? "Up" : "No answer"));
+    t.append(top);
+    if (p.ok) {
+      t.append(el("div", "big", num(p.queries)), el("div", "note", "queries in 24h · " + p.percent + "% blocked"));
+      t.append(el("div", "meta", num(p.domains) + " blocked domains"), el("div", "meta", "lists updated " + ago(p.gravity_age) + " · " + p.clients + "/" + p.clients_total + " clients"));
+    }
+    B.append(t);
+  });
+
+  const G = clear("groups");
+  d.groups.forEach(g => {
+    G.append(el("h2", null, g.name));
+    const grid = el("div", "grid");
+    g.items.forEach(i => {
+      const t = tile(i.url, i.status === "down" ? "is-down" : "");
+      if (i.guest) t.title = i.note + "\n" + gb(i.guest.mem) + " of " + gb(i.guest.maxmem) + " memory · up " + dur(i.guest.uptime);
+      const top = el("div", "top");
+      top.append(el("span", "name", i.name), el("span", "state" + (i.status === "up" ? "" : " " + i.status), i.status === "up" ? "Up" : i.status === "idle" ? "Off" : "Down"));
+      t.append(top, el("div", "note", i.note));
+      if (i.update) t.append(el("div", "foot update", "Update: " + i.update.from + " → " + i.update.to));
+      if (i.fw) t.append(el("div", "foot " + (i.fw.ok ? "ok" : "bad"), i.fw.text));
+      grid.append(t);
+    });
+    G.append(grid);
+  });
+}
+
+function tick() {
+  const age = Math.round(Date.now() / 1000) - generated;
+  document.getElementById("stamp").textContent = generated ? "Updated " + (age < 90 ? "just now" : ago(age)) : "";
+  const s = document.getElementById("stale");
+  if (generated && age > 180) { s.style.display = "block"; s.textContent = "This data is " + ago(age) + ". The collector may have stopped, so the status above could be out of date."; }
+  else s.style.display = "none";
+}
+const load = () => fetch("/lab/data.json", { cache: "no-store" }).then(r => r.json()).then(render).catch(() => { document.getElementById("sub").textContent = "Could not load data."; });
+load(); setInterval(load, 30000); setInterval(tick, 5000);
+
+/* Sharing: a PNG picture or a single-file web page of the dashboard as it looks right now. Links and tooltips are
+   removed so the copy shows status only and points at nothing on this network. */
+function snapshotMain() {
+  const m = document.querySelector("main").cloneNode(true);
+  m.querySelectorAll("a").forEach(a => { const d = document.createElement("div"); d.className = a.className; d.append(...a.childNodes); a.replaceWith(d); });
+  m.querySelectorAll("[title]").forEach(n => n.removeAttribute("title"));
+  m.querySelectorAll(".stale").forEach(n => n.remove());
+  m.querySelector(".sub").textContent = document.getElementById("sub").textContent + " · snapshot " + new Date().toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+  return m;
+}
+const pageCss = () => [...document.querySelectorAll("style")].map(s => s.textContent).join("\n");
+const today = () => new Date().toISOString().slice(0, 10);
+const download = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+const snapshotHtml = () => "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Home lab snapshot</title><style>" + pageCss() + "</style></head><body>" + snapshotMain().outerHTML + "</body></html>";
+async function makeDashboardPNG() {
+  const live = document.querySelector("main"), w = live.offsetWidth, h = live.offsetHeight;
+  const css = pageCss().replace(/:root/g, ".snap").replace("body {", ".snap {");
+  const xml = new XMLSerializer().serializeToString(snapshotMain());
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w * 2 + '" height="' + h * 2 + '" viewBox="0 0 ' + w + " " + h + '"><foreignObject width="' + w + '" height="' + h + '"><div xmlns="http://www.w3.org/1999/xhtml" class="snap" style="width:' + w + 'px"><style>' + css + "</style>" + xml + "</div></foreignObject></svg>";
+  const img = new Image(); img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg); await img.decode();
+  const c = document.createElement("canvas"); c.width = w * 2; c.height = h * 2; c.getContext("2d").drawImage(img, 0, 0);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+document.getElementById("page").onclick = () => download(new Blob([snapshotHtml()], { type: "text/html" }), "home-lab-" + today() + ".html");
+document.getElementById("shot").onclick = async () => { try { download(await makeDashboardPNG(), "home-lab-" + today() + ".png"); } catch (e) { document.getElementById("page").click(); } };
+</script>
+</body>
+</html>

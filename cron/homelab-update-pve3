@@ -1,0 +1,2 @@
+# Weekly container updates (after 02:00-02:45 backups)
+45 4 * * 0 root /usr/local/sbin/homelab-update 1031 1032 >>/var/log/homelab-update.log 2>&1
