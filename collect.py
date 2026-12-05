@@ -7,7 +7,7 @@ and never reach the browser. If this script dies, data.json goes stale and the p
 import concurrent.futures as cf
 import json, os, re, ssl, subprocess, time, urllib.error, urllib.request
 
-OUT = "/opt/lab/data.json"
+OUT = os.environ.get("LAB_OUT", "/opt/lab/data.json")
 CTX = ssl.create_default_context()
 CTX.check_hostname = False  # Proxmox and PBS use self-signed certs on this LAN
 CTX.verify_mode = ssl.CERT_NONE

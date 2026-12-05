@@ -63,6 +63,8 @@ The amber "Internet-facing" box shows on the node running a guest named `proxy`;
 
 ## Install
 
+**Building this for real? Follow [docs/setup.md](docs/setup.md)**: it covers creating the read-only accounts, Kuma, the Proxmox node scripts, and DNS, with exact commands. The steps below are the short version for the dashboard host only.
+
 On a small Debian/Ubuntu host or LXC on your LAN, as root:
 
 ```
