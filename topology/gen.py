@@ -48,6 +48,8 @@ def fetch_node(name, ip, secret):
 def main():
     meta = json.load(open(f"{BASE}/topology-meta.json"))
     env = read_env()
+    global TOKEN_ID
+    TOKEN_ID = env.get("PVE_TOKEN_ID", TOKEN_ID)
     data_path = f"{BASE}/topology/data.json"
     try:
         old = {n["name"]: n for n in json.load(open(data_path))["nodes"]}

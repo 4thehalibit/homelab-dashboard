@@ -16,7 +16,7 @@ NOW = int(time.time())
 CFG = json.load(open(os.environ.get("LAB_CONFIG", "/opt/lab/config.json")))  # your nodes, services, Kuma, Pi-holes (see config.example.json)
 
 E = {}
-for _l in open("/opt/homepage/homepage.env"):
+for _l in open(os.environ.get("LAB_ENV", "/opt/homepage/homepage.env")):
     if "=" in _l and not _l.startswith("#"):
         _k, _v = _l.rstrip("\n").split("=", 1)
         E[_k] = _v.strip("\"'")
@@ -65,7 +65,7 @@ def guest_ip(base, node_name, g, hdr):
 
 def node(name):
     ip = NODES[name]
-    hdr = {"Authorization": f"PVEAPIToken=homepage@pve!homepage={E.get('HOMEPAGE_VAR_' + name.upper(), '')}"}
+    hdr = {"Authorization": f"PVEAPIToken={E.get('PVE_TOKEN_ID', 'homepage@pve!homepage')}={E.get('HOMEPAGE_VAR_' + name.upper(), '')}"}
     base = f"https://{ip}:8006/api2/json"
     h = {"name": name, "ok": False, "guests": [], "storage": []}
     try:
@@ -78,6 +78,8 @@ def node(name):
         return h
     try:
         for g in jdata(f"{base}/cluster/resources?type=vm", hdr):
+            if g.get("node", name) != name:  # in a cluster every node reports all guests; keep only this node's
+                continue
             h["guests"].append({"vmid": g["vmid"], "name": g.get("name", str(g["vmid"])), "type": g.get("type", "lxc"), "ip": guest_ip(base, name, g, hdr), "status": g["status"], "cpu": round(g.get("cpu", 0) * 100, 1),
                                 "mem": g.get("mem", 0), "maxmem": g.get("maxmem", 0), "uptime": g.get("uptime", 0)})
     except Exception:
@@ -112,7 +114,7 @@ def node(name):
 
 # ---------- Proxmox Backup Server ----------
 def pbs(label, ip, secret):
-    hdr = {"Authorization": f"PBSAPIToken=homepage@pbs!homepage:{E.get(secret, "")}"}
+    hdr = {"Authorization": f"PBSAPIToken={E.get('PBS_TOKEN_ID', 'homepage@pbs!homepage')}:{E.get(secret, '')}"}
     base = f"https://{ip}:8007/api2/json"
     r = {"name": label, "ok": False}
     try:
