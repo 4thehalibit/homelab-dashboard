@@ -9,6 +9,7 @@ apt-get install -y nginx python3 curl docker.io >/dev/null
 install -d /opt/lab /opt/homepage /opt/diun
 install -m 755 collect.py /opt/lab/collect.py
 install -m 644 index.html /opt/lab/index.html
+[ -f /opt/lab/config.json ] || { install -m 644 config.example.json /opt/lab/config.json; echo "EDIT /opt/lab/config.json"; }
 [ -f /opt/homepage/homepage.env ] || { install -m 600 /dev/null /opt/homepage/homepage.env
   printf '# read-only tokens, one per line\nHOMEPAGE_VAR_PVE1=user@pve!tokenid=SECRET\nHOMEPAGE_VAR_PIHOLE=app-password\n' > /opt/homepage/homepage.env; echo "EDIT /opt/homepage/homepage.env"; }
 install -m 644 cron/lab-collect /etc/cron.d/lab-collect
@@ -31,10 +32,11 @@ install -m 644 cron/diun-check cron/diun-flag /etc/cron.d/ 2>/dev/null || true
 install -m 644 nginx/home.conf /etc/nginx/sites-available/home.conf
 install -m 644 nginx/home-proxy.inc /etc/nginx/home-proxy.inc
 ln -sf /etc/nginx/sites-available/home.conf /etc/nginx/sites-enabled/home.conf
+rm -f /etc/nginx/sites-enabled/default  # home.conf is the default_server; the stock site would conflict
 cat <<'MSG'
 
 Installed. Next:
-  1. Edit /opt/homepage/homepage.env, /opt/diun/diun.env, /opt/diun/images.yml, nginx/home.conf (your IPs), collect.py (service list),
+  1. Edit /opt/homepage/homepage.env, /opt/diun/diun.env, /opt/diun/images.yml, /opt/lab/config.json (nodes, services, Kuma, Pi-holes), nginx/home.conf (your IPs),
      /opt/homepage/topology-meta.json (your nodes), and the ISP/GATEWAY/LAN lines in /opt/homepage/topology/index.html.
   2. Then: nginx -t && systemctl reload nginx
   3. Start Diun:  TZ=America/Chicago /opt/diun/run.sh

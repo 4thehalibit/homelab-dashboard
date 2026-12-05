@@ -13,6 +13,8 @@ CTX.check_hostname = False  # Proxmox and PBS use self-signed certs on this LAN
 CTX.verify_mode = ssl.CERT_NONE
 NOW = int(time.time())
 
+CFG = json.load(open(os.environ.get("LAB_CONFIG", "/opt/lab/config.json")))  # your nodes, services, Kuma, Pi-holes (see config.example.json)
+
 E = {}
 for _l in open("/opt/homepage/homepage.env"):
     if "=" in _l and not _l.startswith("#"):
@@ -40,9 +42,9 @@ def jdata(url, headers):
 
 # ---------- Proxmox hosts ----------
 # Display names for Proxmox storage IDs (the IDs themselves stay as they are: mounts and bind mounts use them)
-LABELS = {"bulk": "Media drive (USB)", "usb-backup": "Backup drive (USB)", "local-lvm": "Container and VM disks"}
-PROXY_NODE, PROXY_VMID = "pve3", 1031  # the one internet-facing guest (Nginx Proxy Manager)
-NODES = {"pve1": "192.168.7.11", "pve2": "192.168.7.12", "pve3": "192.168.7.13", "pve4": "192.168.7.14"}
+LABELS = CFG.get("storage_labels", {})
+PROXY_NODE, PROXY_VMID = (CFG["proxy"]["node"], CFG["proxy"]["vmid"]) if CFG.get("proxy") else (None, 0)  # the one internet-facing guest
+NODES = CFG["nodes"]
 
 
 def kver(s):
@@ -52,7 +54,7 @@ def kver(s):
 
 def node(name):
     ip = NODES[name]
-    hdr = {"Authorization": f"PVEAPIToken=homepage@pve!homepage={E['HOMEPAGE_VAR_' + name.upper()]}"}
+    hdr = {"Authorization": f"PVEAPIToken=homepage@pve!homepage={E.get('HOMEPAGE_VAR_' + name.upper(), '')}"}
     base = f"https://{ip}:8006/api2/json"
     h = {"name": name, "ok": False, "guests": [], "storage": []}
     try:
@@ -99,7 +101,7 @@ def node(name):
 
 # ---------- Proxmox Backup Server ----------
 def pbs(label, ip, secret):
-    hdr = {"Authorization": f"PBSAPIToken=homepage@pbs!homepage:{E[secret]}"}
+    hdr = {"Authorization": f"PBSAPIToken=homepage@pbs!homepage:{E.get(secret, "")}"}
     base = f"https://{ip}:8007/api2/json"
     r = {"name": label, "ok": False}
     try:
@@ -126,7 +128,7 @@ def pbs(label, ip, secret):
 # ---------- Pi-hole ----------
 def pihole(label, ip):
     r = {"name": label, "ok": False}
-    code, body = http(f"http://{ip}/api/auth", method="POST", body=json.dumps({"password": E["HOMEPAGE_VAR_PIHOLE"]}).encode())
+    code, body = http(f"http://{ip}/api/auth", method="POST", body=json.dumps({"password": E.get("HOMEPAGE_VAR_PIHOLE", "")}).encode())
     if code != 200:
         return r
     sid = json.loads(body)["session"]["sid"]
@@ -145,17 +147,7 @@ def pihole(label, ip):
 
 # ---------- Services ----------
 # (group, name, note, link, check url or None, node, vmid, update key, on_demand)
-SERVICES = [
-    ("Apps", "Jellyfin", "Movies and TV", "http://jellyfin.home/", "http://192.168.7.54:8096/health", "pve4", 1057, None, False),
-    ("Apps", "Mealie", "Recipes", "http://mealie.home/", "http://192.168.7.51/", "pve4", 1051, "mealie", False),
-    ("Apps", "BookStack", "Wiki and CCNA study path", "http://bookstack.home/", "http://192.168.7.56:6875/login", "pve4", 1056, "bookstack", False),
-    ("Apps", "NetBox", "IPAM and device inventory", "http://netbox.home/", "http://192.168.7.53:8000/", "pve4", 1053, "netbox", False),
-    ("Apps", "GNS3", "Network lab, starts on demand", "http://gns3.home/", "http://192.168.7.100:3080/", "pve1", 1100, None, True),
-    ("Infrastructure", "Proxy Manager", "Publishes Mealie to the internet", "http://npm.home/", "http://192.168.7.31:81/", "pve3", 1031, "nginx-proxy-manager", False),
-    ("Infrastructure", "Tailscale", "Subnet router and exit node", "", "ping:192.168.7.32", "pve3", 1032, None, False),
-    ("Infrastructure", "Uptime Kuma", "Checks everything, alerts to Messenger", "http://kuma.home/", "http://192.168.7.52/", "pve1", 1052, "uptime-kuma", False),
-    ("Infrastructure", "Datacenter Manager", "All nodes in one view", "http://pdm.home/", "https://192.168.7.43:8443/", "pve4", 1043, None, False),
-]
+SERVICES = [tuple(x) for x in CFG["services"]]
 
 
 def pinned_versions():
@@ -182,22 +174,23 @@ def check(url):
 def main():
     with cf.ThreadPoolExecutor(16) as ex:
         f_nodes = {n: ex.submit(node, n) for n in NODES}
-        f_pbs = [ex.submit(pbs, "Backup server", "192.168.7.41", "HOMEPAGE_VAR_PBS1"),
-                 ex.submit(pbs, "Backup copy", "192.168.7.42", "HOMEPAGE_VAR_PBS2")]
-        f_dns = [ex.submit(pihole, "Pi-hole 1", "192.168.7.21"), ex.submit(pihole, "Pi-hole 2", "192.168.7.22")]
+        f_pbs = [ex.submit(pbs, x["name"], x["ip"], x["env"]) for x in CFG.get("pbs", [])]
+        f_dns = [ex.submit(pihole, x["name"], x["ip"]) for x in CFG.get("pihole", [])]
         f_chk = [ex.submit(check, s[4]) for s in SERVICES]
-        f_kuma = ex.submit(http, "http://192.168.7.52/api/status-page/heartbeat/updates")
+        KUMA = CFG.get("kuma") or {}
+        f_kuma = ex.submit(http, KUMA["url"] + "/api/status-page/heartbeat/updates") if KUMA else None
         hosts = [f_nodes[n].result() for n in NODES]
         backups = [f.result() for f in f_pbs]
         dns = [f.result() for f in f_dns]
         checks = [f.result() for f in f_chk]
-        kcode, kbody = f_kuma.result()
+        kcode, kbody = f_kuma.result() if f_kuma else (0, "")
 
-    # OS update state from the Kuma push monitors 33-36 (pve1-4); counts come later
+    # OS update state from Kuma push monitors (config: kuma.os_monitor_ids, one per node in order)
     try:
         hb = json.loads(kbody)["heartbeatList"]
+        ids = KUMA["os_monitor_ids"]
         for i, n in enumerate(NODES):
-            beats = hb.get(str(33 + i)) or []
+            beats = hb.get(str(ids[i])) or []
             hosts[i]["os"] = "unknown" if not beats else ("pending" if beats[-1]["status"] == 0 else "current")
     except Exception:
         for h in hosts:
@@ -272,7 +265,7 @@ def main():
         att.append({"level": "warn", "title": "Proxmox firewall is switched off on " + ", ".join(fw_off), "detail": "The datacenter firewall option is disabled."})
     if p3.get("ok") and not fw_ok:
         att.insert(0, {"level": "bad", "title": "The internet-facing proxy has no active firewall" if pf is not None else "Could not read the proxy firewall status",
-                       "detail": "Check the firewall on container 1031 and the datacenter firewall switch." if pf is not None else "The Proxmox API did not return it."})
+                       "detail": f"Check the firewall on container {PROXY_VMID} and the datacenter firewall switch." if pf is not None else "The Proxmox API did not return it."})
     data = {"generated": NOW, "attention": att, "hosts": hosts, "backups": backups, "dns": dns,
             "groups": [{"name": k, "items": v} for k, v in groups.items()],
             "docker_updates": detail, "versions": pinned_versions(), "firewall": {"datacenter": {h["name"]: h.get("fw_dc") for h in hosts}, "proxy": pf}}
